@@ -260,7 +260,7 @@ describe('VLESS v0 binary parser & session', () => {
     expect(decodeEarlyDataHeader('!!!not-valid-base64!!!')).toBeNull();
   });
 
-  it('rejects UDP non-53 connections in WebSocket session with close code 1008', () => {
+  it('rejects UDP non-53 connections in WebSocket session with close code 1008', async () => {
     const origReadyOpen = (globalThis as { WebSocket?: { READY_STATE_OPEN?: number } }).WebSocket
       ?.READY_STATE_OPEN;
     Object.defineProperty(globalThis, 'WebSocket', {
@@ -279,6 +279,7 @@ describe('VLESS v0 binary parser & session', () => {
       });
 
       attachVlessWebSocketSession(ws as unknown as WebSocket, settings, undefined, udp443);
+      await new Promise((r) => setTimeout(r, 20));
       expect(ws.closedCode).toBe(1008);
       expect(ws.closedReason).toMatch(/port 53/i);
     } finally {

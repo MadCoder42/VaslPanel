@@ -30,12 +30,20 @@ export function generateRandomToken(length = 16): string {
   return out;
 }
 
-export function createDefaultSettings(env?: Partial<Env>): PanelSettings {
+export const DEFAULT_STATELESS_UUID = 'd342d11e-d424-4583-b36e-524ab1f0afa4';
+export const DEFAULT_STATELESS_TROJAN_PASSWORD = 'vasl-default-trojan-pass';
+
+export function createDefaultSettings(
+  env?: Partial<Env>,
+  options?: { randomCredentials?: boolean },
+): PanelSettings {
   const proxyIPs = env?.PROXY_IP
     ? env.PROXY_IP.split(',')
         .map((s) => s.trim())
         .filter(Boolean)
     : [];
+
+  const useRandom = Boolean(options?.randomCredentials);
 
   return {
     version: SETTINGS_SCHEMA_VERSION,
@@ -43,8 +51,10 @@ export function createDefaultSettings(env?: Partial<Env>): PanelSettings {
     subPath: (env?.SUB_PATH || 'sub').replace(/^\/+|\/+$/g, ''),
     vlessEnabled: true,
     trojanEnabled: true,
-    uuid: env?.UUID?.trim() || generateRandomUuid(),
-    trojanPassword: env?.TROJAN_PASSWORD?.trim() || generateRandomToken(20),
+    uuid: env?.UUID?.trim() || (useRandom ? generateRandomUuid() : DEFAULT_STATELESS_UUID),
+    trojanPassword:
+      env?.TROJAN_PASSWORD?.trim() ||
+      (useRandom ? generateRandomToken(20) : DEFAULT_STATELESS_TROJAN_PASSWORD),
     wsPath: '/ws',
     earlyData: 2048,
     cleanIPs: [],
@@ -53,7 +63,8 @@ export function createDefaultSettings(env?: Partial<Env>): PanelSettings {
     nonTlsPorts: [80, 8080, 8880],
     enableNonTls: false,
     fingerprint: 'chrome',
-    alpn: ['h2', 'http/1.1'],
+    alpn: ['http/1.1'],
+    randomizeSni: true,
     allowInsecure: false,
     echEnabled: false,
     echConfig: 'cloudflare-ech.com',

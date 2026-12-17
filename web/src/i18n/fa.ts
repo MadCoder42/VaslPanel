@@ -119,6 +119,8 @@ export const fa: Translations = {
   protoAlpnHint: 'ترتیب مذاکره پروتکل لایه کاربرد (h2 / http/1.1).',
   protoAllowInsecure: 'اجازه گواهی ناامن (Allow Insecure)',
   protoAllowInsecureDesc: 'عدم بررسی گواهی SSL سرور در کلاینت‌ها (فقط در صورت نیاز فعال شود).',
+  protoRandomizeSni: 'رندوم‌سازی حروف SNI (دور زدن فیلترینگ DPI)',
+  protoRandomizeSniDesc: 'تغییر تصادفی حروف کوچک و بزرگ در SNI (مثلاً ExAmPlE.cOm) برای عبور از فیلترینگ SNI اپراتورها.',
   protoEchEnable: 'فعال‌سازی ECH (Encrypted Client Hello)',
   protoEchDesc: 'رمزنگاری SNI در دست‌تکان TLS با استفاده از رکوردهای ECH کلودفلر.',
   protoEchConfig: 'دامنه / تنظیمات ECH',

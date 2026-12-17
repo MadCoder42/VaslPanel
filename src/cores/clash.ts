@@ -1,7 +1,7 @@
 import { parseHostPort } from '../outbound/dialer';
 import type { ChainProxyParsed, PanelSettings, WarpAccount } from '../shared/types';
 import { parseChainProxyUri } from './chain-parser';
-import { buildNodeEndpoints } from './uri';
+import { buildNodeEndpoints, DEFAULT_WS_USER_AGENT, getWsAlpn } from './uri';
 
 const YAML_NEEDS_QUOTE =
   /^(?:true|false|yes|no|on|off|null|~|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?|0x[0-9a-fA-F]+)$|^[\s\-?:,\[\]{}#&*!|>'"%@`]|[:#\s]$|[\r\n\t]|:\s/;
@@ -289,7 +289,7 @@ export function generateClashYaml(settings: PanelSettings, host: string): string
         servername: node.sni,
         'skip-cert-verify': settings.allowInsecure,
         'client-fingerprint': settings.fingerprint,
-        alpn: settings.alpn,
+        alpn: getWsAlpn(settings.alpn),
         network: 'ws',
         'ws-opts': wsOpts,
       });
@@ -304,7 +304,7 @@ export function generateClashYaml(settings: PanelSettings, host: string): string
         sni: node.sni,
         'skip-cert-verify': settings.allowInsecure,
         'client-fingerprint': settings.fingerprint,
-        alpn: settings.alpn,
+        alpn: getWsAlpn(settings.alpn),
         network: 'ws',
         'ws-opts': wsOpts,
       });

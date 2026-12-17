@@ -139,6 +139,7 @@ export interface PanelSettings {
   enableNonTls: boolean;
   fingerprint: FingerprintType;
   alpn: string[];
+  randomizeSni: boolean;
   allowInsecure: boolean;
   echEnabled: boolean;
   echConfig: string;

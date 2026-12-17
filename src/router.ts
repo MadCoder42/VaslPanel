@@ -62,39 +62,49 @@ function handleAutoProtocolWebSocket(
   dynamicProxyIp?: string,
 ): Response {
   const pair = new WebSocketPair();
-  const client = pair[0];
-  const server = pair[1];
+  const [client, server] = Object.values(pair);
   server.accept();
+  try {
+    (server as WebSocket & { binaryType?: string }).binaryType = 'arraybuffer';
+  } catch {
+    // ignore in mocks
+  }
 
-  const dispatchFirstChunk = (firstChunk: Uint8Array) => {
+  const dispatchFirstChunk = (firstChunk: Uint8Array, closeOnMismatch: boolean): boolean => {
     const ab = firstChunk.buffer.slice(
       firstChunk.byteOffset,
       firstChunk.byteOffset + firstChunk.byteLength,
     ) as ArrayBuffer;
 
-    if (settings.trojanEnabled) {
-      const trojanProbe = parseTrojanHeader(ab, settings.trojanPassword);
-      if (!trojanProbe.hasError) {
-        attachTrojanWebSocketSession(server, settings, dynamicProxyIp, firstChunk);
-        return;
-      }
-    }
-
+    // Fast path: check VLESS first (O(1) UUID compare, avoids SHA-224 on VLESS traffic)
     if (settings.vlessEnabled) {
       const vlessProbe = parseVlessHeader(ab, settings.uuid);
       if (!vlessProbe.hasError) {
         attachVlessWebSocketSession(server, settings, dynamicProxyIp, firstChunk);
-        return;
+        return true;
       }
     }
 
-    safeCloseWebSocket(server, 1008, 'Protocol authentication failed');
+    if (settings.trojanEnabled && firstChunk.length >= 64) {
+      const trojanProbe = parseTrojanHeader(ab, settings.trojanPassword);
+      if (!trojanProbe.hasError) {
+        attachTrojanWebSocketSession(server, settings, dynamicProxyIp, firstChunk);
+        return true;
+      }
+    }
+
+    if (closeOnMismatch) {
+      safeCloseWebSocket(server, 1008, 'Protocol authentication failed');
+    }
+    return false;
   };
 
-  const earlyData = decodeEarlyDataHeader(request.headers.get('sec-websocket-protocol'));
-  if (earlyData && earlyData.length > 0) {
-    dispatchFirstChunk(earlyData);
-  } else {
+  const rawProtoHeader = request.headers.get('sec-websocket-protocol');
+  const earlyData = decodeEarlyDataHeader(rawProtoHeader);
+  const dispatchedEarly =
+    earlyData && earlyData.length >= 24 ? dispatchFirstChunk(earlyData, false) : false;
+
+  if (!dispatchedEarly) {
     const onFirstMessage = (event: MessageEvent) => {
       server.removeEventListener('message', onFirstMessage);
       const bytes = toBytes(event.data);
@@ -102,7 +112,7 @@ function handleAutoProtocolWebSocket(
         safeCloseWebSocket(server, 1008, 'Empty initial payload');
         return;
       }
-      dispatchFirstChunk(bytes);
+      dispatchFirstChunk(bytes, true);
     };
     server.addEventListener('message', onFirstMessage);
   }
@@ -123,21 +133,23 @@ function handleWebSocketUpgrade(
     settings.wsPath.startsWith('/') ? settings.wsPath : `/${settings.wsPath}`,
   );
 
-  if (cleanPath === '/trojan') {
+  // Support BPB-style /tr/* and /trojan paths
+  if (cleanPath === '/trojan' || cleanPath === '/tr' || cleanPath.startsWith('/tr/')) {
     if (!settings.trojanEnabled) {
       return new Response('Trojan is disabled.', { status: 403 });
     }
     return handleTrojanWebSocket(request, settings, dynamicProxyIp);
   }
 
-  if (cleanPath === '/vless') {
+  // Support BPB-style /vl/* and /vless paths
+  if (cleanPath === '/vless' || cleanPath === '/vl' || cleanPath.startsWith('/vl/')) {
     if (!settings.vlessEnabled) {
       return new Response('VLESS is disabled.', { status: 403 });
     }
     return handleVlessWebSocket(request, settings, dynamicProxyIp);
   }
 
-  if (cleanPath === configuredWsPath) {
+  if (cleanPath === configuredWsPath || cleanPath.startsWith(`${configuredWsPath}/`)) {
     if (settings.vlessEnabled && settings.trojanEnabled) {
       return handleAutoProtocolWebSocket(request, settings, dynamicProxyIp);
     }
@@ -184,7 +196,7 @@ export async function handleRequest(
   const subPrefix = `/${subSegment}`;
   if (pathname === subPrefix || pathname.startsWith(`${subPrefix}/`)) {
     const suffix = pathname === subPrefix ? '' : pathname.slice(subPrefix.length + 1);
-    return handleSubscriptionRequest(request, settings, url.host, suffix);
+    return handleSubscriptionRequest(request, settings, url.hostname, suffix);
   }
 
   // 5. Panel SPA routes (/<panelPath> and /<panelPath>/*)

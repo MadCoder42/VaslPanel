@@ -164,6 +164,8 @@ export async function handleApiRequest(
       updatedAt: new Date().toISOString(),
     };
     await saveAuthState(env, newAuth);
+    // Ensure initial panel settings (including stable UUID & Trojan password) are persisted in KV
+    await saveSettings(env, settings);
 
     const token = await createSessionToken(sessionSecret);
     return jsonResponse(

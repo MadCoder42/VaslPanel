@@ -81,8 +81,10 @@ describe('WireGuard/AmneziaWG .conf, Base64 URIs & Chain Proxy parser', () => {
       expect(uris.every((u) => u.includes('path=%2Fws%3Fed%3D2048'))).toBe(true);
 
       const b64 = generateNormalBase64(settings, 'panel.example.com');
-      const decoded = new TextDecoder().decode(base64ToBytes(b64));
-      expect(decoded.split('\n')).toEqual(uris);
+      const decodedLines = new TextDecoder().decode(base64ToBytes(b64)).split('\n');
+      expect(decodedLines).toHaveLength(uris.length);
+      // With randomizeSni enabled by default, SNI casing varies per generation while all other fields match
+      expect(decodedLines.map((u) => u.toLowerCase())).toEqual(uris.map((u) => u.toLowerCase()));
     });
   });
 

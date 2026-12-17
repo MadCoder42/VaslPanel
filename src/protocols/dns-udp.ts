@@ -1,9 +1,12 @@
 import { DEFAULT_DOH_UPSTREAM } from '../shared/constants';
 import type { PanelSettings } from '../shared/types';
 
+export const WS_READY_STATE_OPEN = 1;
+export const WS_READY_STATE_CLOSING = 2;
+
 export function safeCloseWebSocket(ws: WebSocket, code = 1000, reason = ''): void {
   try {
-    if (ws.readyState === WebSocket.READY_STATE_OPEN || ws.readyState === WebSocket.READY_STATE_CLOSING) {
+    if (ws.readyState === WS_READY_STATE_OPEN || ws.readyState === WS_READY_STATE_CLOSING) {
       ws.close(code, reason);
     }
   } catch {
@@ -68,7 +71,7 @@ export class DnsUdpRelay {
       const dnsResult = new Uint8Array(await response.arrayBuffer());
       const lenPrefix = new Uint8Array([(dnsResult.length >> 8) & 0xff, dnsResult.length & 0xff]);
 
-      if (this.webSocket.readyState !== WebSocket.READY_STATE_OPEN) {
+      if (this.webSocket.readyState !== WS_READY_STATE_OPEN) {
         return;
       }
 
@@ -78,12 +81,12 @@ export class DnsUdpRelay {
         packet.set(lenPrefix, this.responseHeader.length);
         packet.set(dnsResult, this.responseHeader.length + 2);
         this.headerSent = true;
-        this.webSocket.send(packet);
+        this.webSocket.send(packet.buffer);
       } else {
         const packet = new Uint8Array(2 + dnsResult.length);
         packet.set(lenPrefix, 0);
         packet.set(dnsResult, 2);
-        this.webSocket.send(packet);
+        this.webSocket.send(packet.buffer);
       }
     } catch {
       // Drop failed single DNS query without tearing down session

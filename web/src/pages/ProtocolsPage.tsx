@@ -212,6 +212,13 @@ export function ProtocolsPage({ settings, errors, onChange }: ProtocolsPageProps
 
         <div class="mt-5 grid gap-4 md:grid-cols-2">
           <ToggleSwitch
+            checked={settings.randomizeSni}
+            onChange={(randomizeSni) => onChange({ randomizeSni })}
+            label={t('protoRandomizeSni')}
+            description={t('protoRandomizeSniDesc')}
+          />
+
+          <ToggleSwitch
             checked={settings.allowInsecure}
             onChange={(allowInsecure) => onChange({ allowInsecure })}
             label={t('protoAllowInsecure')}

@@ -65,16 +65,32 @@ function obfuscateWorkerIife(iifeCode) {
     identifierNamesGenerator: 'hexadecimal',
     renameGlobals: false,
     stringArray: true,
-    stringArrayEncoding: ['base64'],
+    stringArrayRotate: true,
+    stringArrayShuffle: true,
+    // Keep stringArrayEncoding empty and splitStrings off to avoid per-packet CPU overhead
+    // under Cloudflare Workers' 10ms free-tier CPU limit during high-speed WS streaming.
+    stringArrayEncoding: [],
     stringArrayThreshold: 0.75,
-    splitStrings: true,
-    splitStringsChunkLength: 12,
+    splitStrings: false,
     controlFlowFlattening: false,
     deadCodeInjection: false,
     selfDefending: false,
     debugProtection: false,
     target: 'browser-no-eval',
-    reservedNames: ['^__cfConnect$', '^__vaslMod$', '^fetch$', '^default$', '^connect$'],
+    reservedNames: [
+      '^__cfConnect$',
+      '^__vaslMod$',
+      '^fetch$',
+      '^default$',
+      '^connect$',
+      '^WebSocketPair$',
+      '^Response$',
+      '^Request$',
+      '^Headers$',
+      '^URL$',
+      '^ReadableStream$',
+      '^WritableStream$',
+    ],
   });
 
   const body = obfuscationResult.getObfuscatedCode();

@@ -1,7 +1,12 @@
 import { parseHostPort } from '../outbound/dialer';
 import type { ChainProxyParsed, PanelSettings, WarpAccount } from '../shared/types';
 import { parseChainProxyUri } from './chain-parser';
-import { buildNodeEndpoints, type GeneratedNodeEndpoint } from './uri';
+import {
+  buildNodeEndpoints,
+  DEFAULT_WS_USER_AGENT,
+  getWsAlpn,
+  type GeneratedNodeEndpoint,
+} from './uri';
 
 interface SingboxRuleSet {
   tag: string;
@@ -162,8 +167,8 @@ function buildSingboxProxyOutbound(
     server: node.address,
     server_port: node.port,
     ...(node.protocol === 'vless'
-      ? { uuid: settings.uuid }
-      : { password: settings.trojanPassword }),
+      ? { uuid: settings.uuid, packet_encoding: '', network: 'tcp' }
+      : { password: settings.trojanPassword, network: 'tcp' }),
     transport: {
       type: 'ws',
       path: node.wsPath,
@@ -183,8 +188,9 @@ function buildSingboxProxyOutbound(
     const tls: Record<string, unknown> = {
       enabled: true,
       server_name: node.sni,
+      ...(settings.fragment.enabled ? { record_fragment: true } : {}),
       insecure: settings.allowInsecure,
-      alpn: settings.alpn,
+      alpn: getWsAlpn(settings.alpn),
       utls: {
         enabled: true,
         fingerprint: settings.fingerprint,

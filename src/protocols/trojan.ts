@@ -1,8 +1,12 @@
 import { constantTimeEqual } from '../auth/crypto';
-import { connectOutbound } from '../outbound/dialer';
 import type { PanelSettings } from '../shared/types';
 import { DnsUdpRelay, safeCloseWebSocket } from './dns-udp';
-import { decodeEarlyDataHeader } from './vless';
+import {
+  handleTCPOutBound,
+  makeReadableWebSocketStream,
+  safeCloseTcpSocket,
+  type RemoteSocketWrapper,
+} from './ws-stream';
 
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
@@ -28,7 +32,6 @@ export function sha224Hex(input: string): string {
   const bitLenHi = Math.floor((msg.length * 8) / 0x100000000);
   const bitLenLo = (msg.length * 8) >>> 0;
 
-  // Pad to multiple of 64 bytes with 0x80 and 8-byte length
   const paddedLen = Math.ceil((msg.length + 9) / 64) * 64;
   const padded = new Uint8Array(paddedLen);
   padded.set(msg, 0);
@@ -38,7 +41,6 @@ export function sha224Hex(input: string): string {
   view.setUint32(paddedLen - 8, bitLenHi, false);
   view.setUint32(paddedLen - 4, bitLenLo, false);
 
-  // FIPS 180-4 SHA-224 initial hash values
   let h0 = 0xc1059ed8;
   let h1 = 0x367cd507;
   let h2 = 0x3070dd17;
@@ -115,7 +117,6 @@ export function parseTrojanHeader(
   buffer: ArrayBuffer,
   expectedPassword: string,
 ): TrojanParseResult {
-  // Minimum: 56 (hash) + 2 (CRLF) + 1 (CMD) + 1 (ATYP) + 4 (IPv4) + 2 (PORT) + 2 (CRLF) = 68 bytes
   if (buffer.byteLength < 64) {
     return { hasError: true, message: 'Invalid Trojan packet: too short.' };
   }
@@ -150,14 +151,12 @@ export function parseTrojanHeader(
   let portOffset = addrStart;
 
   if (atyp === 0x01) {
-    // IPv4
     if (addrStart + 4 + 4 > bytes.length) {
       return { hasError: true, message: 'Invalid Trojan packet: truncated IPv4 address.' };
     }
     addressRemote = `${bytes[addrStart]}.${bytes[addrStart + 1]}.${bytes[addrStart + 2]}.${bytes[addrStart + 3]}`;
     portOffset = addrStart + 4;
   } else if (atyp === 0x03) {
-    // Domain
     if (addrStart + 1 > bytes.length) {
       return { hasError: true, message: 'Invalid Trojan packet: missing domain length.' };
     }
@@ -168,7 +167,6 @@ export function parseTrojanHeader(
     addressRemote = textDecoder.decode(bytes.subarray(addrStart + 1, addrStart + 1 + domainLen));
     portOffset = addrStart + 1 + domainLen;
   } else if (atyp === 0x04) {
-    // IPv6
     if (addrStart + 16 + 4 > bytes.length) {
       return { hasError: true, message: 'Invalid Trojan packet: truncated IPv6 address.' };
     }
@@ -197,166 +195,80 @@ export function parseTrojanHeader(
   };
 }
 
-function toUint8Array(data: string | ArrayBuffer | ArrayBufferView): Uint8Array | null {
-  if (data instanceof ArrayBuffer) {
-    return new Uint8Array(data);
-  }
-  if (ArrayBuffer.isView(data)) {
-    return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
-  }
-  return null;
-}
-
 export function attachTrojanWebSocketSession(
   server: WebSocket,
   settings: PanelSettings,
   dynamicProxyIp?: string,
   initialData?: Uint8Array | null,
+  earlyDataHeader: string = '',
 ): void {
-  let initialized = false;
-  let closed = false;
-  let remoteSocket: Socket | null = null;
-  let remoteWriter: WritableStreamDefaultWriter<Uint8Array> | null = null;
+  const readableWebSocketStream = makeReadableWebSocketStream(
+    server,
+    earlyDataHeader,
+    initialData ?? null,
+  );
+
+  const remoteSocketWrapper: RemoteSocketWrapper = { value: null };
   let dnsRelay: DnsUdpRelay | null = null;
-  let pendingChunks: Uint8Array[] = [];
-  let connecting = false;
+  let isDns = false;
 
-  const cleanup = () => {
-    if (closed) return;
-    closed = true;
-    pendingChunks = [];
-    if (remoteWriter) {
-      try {
-        remoteWriter.releaseLock();
-      } catch {
-        // ignore
-      }
-      remoteWriter = null;
-    }
-    if (remoteSocket) {
-      void remoteSocket.close().catch(() => {});
-      remoteSocket = null;
-    }
-    safeCloseWebSocket(server);
-  };
-
-  const pumpRemoteToWs = async (socket: Socket) => {
-    const reader = socket.readable.getReader();
-    try {
-      while (!closed) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        if (!value || value.byteLength === 0) continue;
-
-        if (server.readyState !== WebSocket.READY_STATE_OPEN) {
-          break;
-        }
-        server.send(value);
-      }
-    } catch {
-      // Socket closed or errored
-    } finally {
-      try {
-        reader.releaseLock();
-      } catch {
-        // ignore
-      }
-      cleanup();
-    }
-  };
-
-  const handleChunk = async (chunk: Uint8Array) => {
-    if (closed) return;
-
-    if (!initialized) {
-      initialized = true;
-      const ab = chunk.buffer.slice(chunk.byteOffset, chunk.byteOffset + chunk.byteLength);
-      const parsed = parseTrojanHeader(ab as ArrayBuffer, settings.trojanPassword);
-      if (parsed.hasError || !parsed.addressRemote || !parsed.portRemote) {
-        safeCloseWebSocket(server, 1008, parsed.message || 'Trojan parse error');
-        cleanup();
+  const writableStream = new WritableStream<ArrayBuffer>({
+    async write(chunk) {
+      if (isDns && dnsRelay) {
+        dnsRelay.push(new Uint8Array(chunk));
         return;
       }
 
-      const payload = chunk.subarray(parsed.rawDataIndex ?? chunk.length);
+      if (remoteSocketWrapper.value) {
+        const writer = remoteSocketWrapper.value.writable.getWriter();
+        await writer.write(new Uint8Array(chunk));
+        writer.releaseLock();
+        return;
+      }
+
+      const parsed = parseTrojanHeader(chunk, settings.trojanPassword);
+      if (parsed.hasError || !parsed.addressRemote || !parsed.portRemote) {
+        safeCloseWebSocket(server, 1008, parsed.message || 'Trojan parse error');
+        throw new Error(parsed.message || 'Trojan parse error');
+      }
+
+      const rawClientData = chunk.slice(parsed.rawDataIndex ?? chunk.byteLength);
 
       if (parsed.isUDP) {
         if (parsed.portRemote !== 53) {
           safeCloseWebSocket(server, 1008, 'Only UDP DNS (port 53) is supported');
-          cleanup();
-          return;
+          throw new Error('Only UDP DNS (port 53) is supported');
         }
+        isDns = true;
         dnsRelay = new DnsUdpRelay(server, settings);
-        if (payload.length > 0) {
-          dnsRelay.push(payload);
+        if (rawClientData.byteLength > 0) {
+          dnsRelay.push(new Uint8Array(rawClientData));
         }
         return;
       }
 
-      connecting = true;
-      if (payload.length > 0) {
-        pendingChunks.push(payload);
-      }
-
-      try {
-        remoteSocket = await connectOutbound(
-          parsed.addressRemote,
-          parsed.portRemote,
-          settings,
-          dynamicProxyIp,
-        );
-        if (closed) {
-          await remoteSocket.close().catch(() => {});
-          return;
-        }
-
-        remoteWriter = remoteSocket.writable.getWriter();
-        connecting = false;
-
-        for (const queued of pendingChunks) {
-          await remoteWriter.write(queued);
-        }
-        pendingChunks = [];
-
-        void pumpRemoteToWs(remoteSocket);
-      } catch {
-        cleanup();
-      }
-      return;
-    }
-
-    if (dnsRelay) {
-      dnsRelay.push(chunk);
-      return;
-    }
-
-    if (connecting) {
-      pendingChunks.push(chunk);
-      return;
-    }
-
-    if (remoteWriter) {
-      try {
-        await remoteWriter.write(chunk);
-      } catch {
-        cleanup();
-      }
-    }
-  };
-
-  server.addEventListener('message', (event) => {
-    const bytes = toUint8Array(event.data);
-    if (bytes) {
-      void handleChunk(bytes);
-    }
+      await handleTCPOutBound(
+        remoteSocketWrapper,
+        parsed.addressRemote,
+        parsed.portRemote,
+        rawClientData,
+        server,
+        null,
+        settings,
+        dynamicProxyIp,
+      );
+    },
+    close() {
+      safeCloseTcpSocket(remoteSocketWrapper.value);
+    },
+    abort() {
+      safeCloseTcpSocket(remoteSocketWrapper.value);
+    },
   });
 
-  server.addEventListener('close', cleanup);
-  server.addEventListener('error', cleanup);
-
-  if (initialData && initialData.length > 0) {
-    void handleChunk(initialData);
-  }
+  readableWebSocketStream.pipeTo(writableStream).catch(() => {
+    safeCloseTcpSocket(remoteSocketWrapper.value);
+  });
 }
 
 export function handleTrojanWebSocket(
@@ -365,12 +277,16 @@ export function handleTrojanWebSocket(
   dynamicProxyIp?: string,
 ): Response {
   const pair = new WebSocketPair();
-  const client = pair[0];
-  const server = pair[1];
+  const [client, server] = Object.values(pair);
   server.accept();
+  try {
+    (server as WebSocket & { binaryType?: string }).binaryType = 'arraybuffer';
+  } catch {
+    // ignore in mocks without setter
+  }
 
-  const earlyData = decodeEarlyDataHeader(request.headers.get('sec-websocket-protocol'));
-  attachTrojanWebSocketSession(server, settings, dynamicProxyIp, earlyData);
+  const earlyDataHeader = request.headers.get('sec-websocket-protocol') || '';
+  attachTrojanWebSocketSession(server, settings, dynamicProxyIp, null, earlyDataHeader);
 
   return new Response(null, {
     status: 101,

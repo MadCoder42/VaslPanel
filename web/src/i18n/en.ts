@@ -117,6 +117,8 @@ export const en = {
   protoAlpnHint: 'Application-Layer Protocol Negotiation order.',
   protoAllowInsecure: 'Allow Insecure TLS',
   protoAllowInsecureDesc: 'Skip server certificate verification in generated clients (not recommended unless needed).',
+  protoRandomizeSni: 'Randomize SNI Case (Anti-DPI)',
+  protoRandomizeSniDesc: 'Randomly mixes upper/lowercase letters in TLS SNI (e.g., ExAmPlE.cOm) to bypass strict ISP SNI filtering.',
   protoEchEnable: 'Enable ECH (Encrypted Client Hello)',
   protoEchDesc: 'Encrypts the TLS SNI using Cloudflare ECH DNS records in supported clients.',
   protoEchConfig: 'ECH Config / Domain',

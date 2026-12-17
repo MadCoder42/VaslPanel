@@ -12,25 +12,32 @@ export function isKvBound(env: Env): boolean {
 }
 
 export async function getSettings(env: Env): Promise<PanelSettings> {
-  const defaults = createDefaultSettings(env);
-
   if (!isKvBound(env) || !env.PANEL_KV) {
-    return defaults;
+    return createDefaultSettings(env, { randomCredentials: false });
   }
 
   try {
     const raw = await env.PANEL_KV.get(KV_KEYS.SETTINGS);
     if (!raw) {
-      return defaults;
+      // Auto-persist initial random UUID & Trojan password on first KV access
+      // so /sub and /ws always share the exact same credentials immediately.
+      const initial = createDefaultSettings(env, { randomCredentials: true });
+      try {
+        await env.PANEL_KV.put(KV_KEYS.SETTINGS, JSON.stringify(initial));
+      } catch {
+        // Ignore transient KV write errors; still return initial settings
+      }
+      return initial;
     }
 
+    const defaults = createDefaultSettings(env, { randomCredentials: false });
     const parsed = JSON.parse(raw) as Partial<PanelSettings>;
     const merged = mergeSettings(defaults, parsed);
     merged.panelPath = sanitizePathSegment(merged.panelPath) || 'panel';
     merged.subPath = sanitizePathSegment(merged.subPath) || 'sub';
     return merged;
   } catch {
-    return defaults;
+    return createDefaultSettings(env, { randomCredentials: false });
   }
 }
 
@@ -51,7 +58,7 @@ export async function saveSettings(env: Env, settings: PanelSettings): Promise<v
 }
 
 export async function resetSettings(env: Env): Promise<PanelSettings> {
-  const defaults = createDefaultSettings(env);
+  const defaults = createDefaultSettings(env, { randomCredentials: true });
   if (!isKvBound(env) || !env.PANEL_KV) {
     throw new Error(
       'PANEL_KV is not bound. Bind a Cloudflare KV namespace named PANEL_KV to reset settings.',

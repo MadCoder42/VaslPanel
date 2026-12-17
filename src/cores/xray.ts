@@ -1,7 +1,12 @@
 import { parseHostPort } from '../outbound/dialer';
 import type { ChainProxyParsed, PanelSettings, WarpAccount } from '../shared/types';
 import { parseChainProxyUri } from './chain-parser';
-import { buildNodeEndpoints, type GeneratedNodeEndpoint } from './uri';
+import {
+  buildNodeEndpoints,
+  DEFAULT_WS_USER_AGENT,
+  getWsAlpn,
+  type GeneratedNodeEndpoint,
+} from './uri';
 
 function buildXrayDns(settings: PanelSettings): Record<string, unknown> {
   const servers: unknown[] = [];
@@ -163,6 +168,12 @@ function buildXrayProxyOutbound(
         Host: node.host,
       },
     },
+    sockopt: {
+      tcpKeepAliveIdle: 100,
+      tcpNoDelay: true,
+      domainStrategy: 'UseIP',
+      ...(dialerProxyTag ? { dialerProxy: dialerProxyTag } : {}),
+    },
   };
 
   if (node.tls) {
@@ -170,15 +181,7 @@ function buildXrayProxyOutbound(
       serverName: node.sni,
       allowInsecure: settings.allowInsecure,
       fingerprint: settings.fingerprint,
-      alpn: settings.alpn,
-    };
-  }
-
-  if (dialerProxyTag) {
-    streamSettings.sockopt = {
-      dialerProxy: dialerProxyTag,
-      tcpKeepAliveIdle: 100,
-      tcpNoDelay: true,
+      alpn: getWsAlpn(settings.alpn),
     };
   }
 

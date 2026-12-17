@@ -16,6 +16,53 @@ export interface GeneratedNodeEndpoint {
   label: string;
 }
 
+export const DEFAULT_WS_USER_AGENT =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
+export function randomizeHostnameCase(hostname: string): string {
+  const clean = hostname.trim();
+  const letterIndices: number[] = [];
+  const chars = Array.from(clean);
+
+  for (let i = 0; i < chars.length; i++) {
+    const ch = chars[i];
+    if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')) {
+      letterIndices.push(i);
+    }
+  }
+
+  if (letterIndices.length === 0) return clean;
+
+  let upperCount = 0;
+  let lowerCount = 0;
+
+  for (const idx of letterIndices) {
+    const toUpper = Math.random() >= 0.5;
+    chars[idx] = toUpper ? chars[idx].toUpperCase() : chars[idx].toLowerCase();
+    if (toUpper) upperCount++;
+    else lowerCount++;
+  }
+
+  // Guarantee mixed case whenever at least 2 ASCII letters exist (BPB-style SNI anti-DPI)
+  if (letterIndices.length >= 2) {
+    if (upperCount === 0) {
+      const idx = letterIndices[Math.floor(Math.random() * letterIndices.length)];
+      chars[idx] = chars[idx].toUpperCase();
+    } else if (lowerCount === 0) {
+      const idx = letterIndices[Math.floor(Math.random() * letterIndices.length)];
+      chars[idx] = chars[idx].toLowerCase();
+    }
+  }
+
+  return chars.join('');
+}
+
+export function getWsAlpn(alpn: string[]): string[] {
+  // WebSocket (RFC 6455 HTTP/1.1 Upgrade) fails with EOF if Cloudflare negotiates h2/h3 ALPN.
+  const filtered = alpn.filter((a) => a === 'http/1.1');
+  return filtered.length > 0 ? filtered : ['http/1.1'];
+}
+
 export function formatEffectiveWsPath(wsPath: string, earlyData: number): string {
   const base = wsPath.startsWith('/') ? wsPath : `/${wsPath}`;
   if (earlyData > 0) {
@@ -78,6 +125,9 @@ export function buildNodeEndpoints(
         const protoLabel = protocol.toUpperCase();
         const modeLabel = tls ? 'TLS' : 'WS';
         const label = `${settings.profileTitle} | ${protoLabel} ${cleanAddress}:${port} ${modeLabel}`;
+        const effectiveSni = settings.randomizeSni
+          ? randomizeHostnameCase(workerHost)
+          : workerHost;
         endpoints.push({
           id: `proxy-${idx++}`,
           protocol,
@@ -85,7 +135,7 @@ export function buildNodeEndpoints(
           port,
           tls,
           host: workerHost,
-          sni: workerHost,
+          sni: effectiveSni,
           wsPath,
           wsPathWithEd,
           label,
@@ -116,8 +166,9 @@ export function generateNormalUris(settings: PanelSettings, host: string): strin
       params.set('security', 'tls');
       params.set('sni', node.sni);
       params.set('fp', settings.fingerprint);
-      if (settings.alpn.length > 0) {
-        params.set('alpn', settings.alpn.join(','));
+      const wsAlpn = getWsAlpn(settings.alpn);
+      if (wsAlpn.length > 0) {
+        params.set('alpn', wsAlpn.join(','));
       }
       if (settings.allowInsecure) {
         params.set('allowInsecure', '1');

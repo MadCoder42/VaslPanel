@@ -75,10 +75,19 @@ async function openTcpSocket(
   port: number,
   connectFn: SocketConnectFn,
   timeoutMs = 5000,
+  waitForOpened = false,
 ): Promise<Socket> {
-  const socket = connectFn({ hostname, port });
+  const cleanHost = hostname.trim().replace(/^\[|\]$/g, '');
+  const socket = connectFn({ hostname: cleanHost, port });
+  // Prevent unhandled rejection noise if socket closes or rejects asynchronously
+  socket.opened.catch(() => {});
+
+  if (!waitForOpened) {
+    return socket;
+  }
+
   try {
-    await withTimeout(socket.opened, timeoutMs, `Connection to ${hostname}:${port} timed out`);
+    await withTimeout(socket.opened, timeoutMs, `Connection to ${cleanHost}:${port} timed out`);
     return socket;
   } catch (err) {
     try {
@@ -90,7 +99,7 @@ async function openTcpSocket(
   }
 }
 
-type OutboundStep = () => Promise<Socket>;
+export type OutboundStep = () => Promise<Socket>;
 
 function buildProxyIpSteps(
   proxyIPs: string[],
@@ -112,13 +121,13 @@ function buildProxyIpSteps(
   return steps;
 }
 
-export async function connectOutbound(
+export function buildOutboundSteps(
   targetHost: string,
   targetPort: number,
   settings: PanelSettings,
   dynamicProxyIp?: string,
   connectFn: SocketConnectFn = (addr) => connect(addr),
-): Promise<Socket> {
+): OutboundStep[] {
   const steps: OutboundStep[] = [];
 
   if (dynamicProxyIp && dynamicProxyIp.trim()) {
@@ -158,13 +167,10 @@ export async function connectOutbound(
 
   const mode = settings.outboundMode;
 
-  if (mode === 'direct') {
+  if (mode === 'direct' || mode === 'proxyip') {
+    // Always dial Direct first for full-speed non-Cloudflare traffic (Telegram, Google, etc.);
+    // ProxyIP & NAT64 act as automatic instant fallbacks when Direct fails or returns 0 bytes (CF-to-CF).
     steps.push(directStep, ...proxyIpSteps);
-    if (nat64Step) steps.push(nat64Step);
-    if (socks5Step) steps.push(socks5Step);
-    if (httpStep) steps.push(httpStep);
-  } else if (mode === 'proxyip') {
-    steps.push(...proxyIpSteps, directStep);
     if (nat64Step) steps.push(nat64Step);
     if (socks5Step) steps.push(socks5Step);
     if (httpStep) steps.push(httpStep);
@@ -185,10 +191,24 @@ export async function connectOutbound(
     if (socks5Step) steps.push(socks5Step);
   }
 
+  return steps;
+}
+
+export async function connectOutbound(
+  targetHost: string,
+  targetPort: number,
+  settings: PanelSettings,
+  dynamicProxyIp?: string,
+  connectFn: SocketConnectFn = (addr) => connect(addr),
+): Promise<Socket> {
+  const steps = buildOutboundSteps(targetHost, targetPort, settings, dynamicProxyIp, connectFn);
+
   let lastError: unknown = new Error('No outbound strategy available.');
   for (const step of steps) {
     try {
-      return await step();
+      const socket = await step();
+      await withTimeout(socket.opened, 5000, `Connection to ${targetHost}:${targetPort} timed out`);
+      return socket;
     } catch (err) {
       lastError = err;
     }
@@ -208,7 +228,7 @@ export async function checkProxyIpConnectivity(
       const start = Date.now();
       try {
         const { host, port } = parseHostPort(target, 443);
-        const socket = await openTcpSocket(host, port, connectFn, timeoutMs);
+        const socket = await openTcpSocket(host, port, connectFn, timeoutMs, true);
         const latencyMs = Date.now() - start;
         try {
           await socket.close();

@@ -1,7 +1,12 @@
 import { base64UrlToBytes, constantTimeEqual } from '../auth/crypto';
-import { connectOutbound } from '../outbound/dialer';
 import type { PanelSettings } from '../shared/types';
 import { DnsUdpRelay, safeCloseWebSocket } from './dns-udp';
+import {
+  handleTCPOutBound,
+  makeReadableWebSocketStream,
+  safeCloseTcpSocket,
+  type RemoteSocketWrapper,
+} from './ws-stream';
 
 const textDecoder = new TextDecoder();
 
@@ -76,14 +81,12 @@ export function parseVlessHeader(buffer: ArrayBuffer, expectedUuid: string): Vle
   let rawDataIndex = addressStart;
 
   if (addressType === 1) {
-    // IPv4
     if (addressStart + 4 > bytes.length) {
       return { hasError: true, message: 'Invalid VLESS packet: truncated IPv4 address.' };
     }
     addressRemote = `${bytes[addressStart]}.${bytes[addressStart + 1]}.${bytes[addressStart + 2]}.${bytes[addressStart + 3]}`;
     rawDataIndex = addressStart + 4;
   } else if (addressType === 2) {
-    // Domain
     if (addressStart + 1 > bytes.length) {
       return { hasError: true, message: 'Invalid VLESS packet: missing domain length.' };
     }
@@ -91,10 +94,11 @@ export function parseVlessHeader(buffer: ArrayBuffer, expectedUuid: string): Vle
     if (addressStart + 1 + domainLen > bytes.length) {
       return { hasError: true, message: 'Invalid VLESS packet: truncated domain name.' };
     }
-    addressRemote = textDecoder.decode(bytes.subarray(addressStart + 1, addressStart + 1 + domainLen));
+    addressRemote = textDecoder.decode(
+      bytes.subarray(addressStart + 1, addressStart + 1 + domainLen),
+    );
     rawDataIndex = addressStart + 1 + domainLen;
   } else if (addressType === 3) {
-    // IPv6
     if (addressStart + 16 > bytes.length) {
       return { hasError: true, message: 'Invalid VLESS packet: truncated IPv6 address.' };
     }
@@ -121,22 +125,13 @@ export function parseVlessHeader(buffer: ArrayBuffer, expectedUuid: string): Vle
 export function decodeEarlyDataHeader(header: string | null): Uint8Array | null {
   if (!header) return null;
   const trimmed = header.trim();
-  if (!trimmed) return null;
+  if (!trimmed || trimmed.includes(',')) return null;
   try {
-    return base64UrlToBytes(trimmed);
+    const bytes = base64UrlToBytes(trimmed);
+    return bytes.length > 0 ? bytes : null;
   } catch {
     return null;
   }
-}
-
-function toUint8Array(data: string | ArrayBuffer | ArrayBufferView): Uint8Array | null {
-  if (data instanceof ArrayBuffer) {
-    return new Uint8Array(data);
-  }
-  if (ArrayBuffer.isView(data)) {
-    return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
-  }
-  return null;
 }
 
 export function attachVlessWebSocketSession(
@@ -144,162 +139,76 @@ export function attachVlessWebSocketSession(
   settings: PanelSettings,
   dynamicProxyIp?: string,
   initialData?: Uint8Array | null,
+  earlyDataHeader: string = '',
 ): void {
-  let initialized = false;
-  let closed = false;
-  let remoteSocket: Socket | null = null;
-  let remoteWriter: WritableStreamDefaultWriter<Uint8Array> | null = null;
+  const readableWebSocketStream = makeReadableWebSocketStream(
+    server,
+    earlyDataHeader,
+    initialData ?? null,
+  );
+
+  const remoteSocketWrapper: RemoteSocketWrapper = { value: null };
   let dnsRelay: DnsUdpRelay | null = null;
-  let pendingChunks: Uint8Array[] = [];
-  let connecting = false;
+  let isDns = false;
 
-  const cleanup = () => {
-    if (closed) return;
-    closed = true;
-    pendingChunks = [];
-    if (remoteWriter) {
-      try {
-        remoteWriter.releaseLock();
-      } catch {
-        // ignore
-      }
-      remoteWriter = null;
-    }
-    if (remoteSocket) {
-      void remoteSocket.close().catch(() => {});
-      remoteSocket = null;
-    }
-    safeCloseWebSocket(server);
-  };
-
-  const pumpRemoteToWs = async (socket: Socket, vlessHeader: Uint8Array) => {
-    let headerSent = false;
-    const reader = socket.readable.getReader();
-    try {
-      while (!closed) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        if (!value || value.byteLength === 0) continue;
-
-        if (server.readyState !== WebSocket.READY_STATE_OPEN) {
-          break;
-        }
-
-        if (!headerSent) {
-          const combined = new Uint8Array(vlessHeader.length + value.byteLength);
-          combined.set(vlessHeader, 0);
-          combined.set(value, vlessHeader.length);
-          headerSent = true;
-          server.send(combined);
-        } else {
-          server.send(value);
-        }
-      }
-    } catch {
-      // Socket closed or errored
-    } finally {
-      try {
-        reader.releaseLock();
-      } catch {
-        // ignore
-      }
-      cleanup();
-    }
-  };
-
-  const handleChunk = async (chunk: Uint8Array) => {
-    if (closed) return;
-
-    if (!initialized) {
-      initialized = true;
-      const ab = chunk.buffer.slice(chunk.byteOffset, chunk.byteOffset + chunk.byteLength);
-      const parsed = parseVlessHeader(ab as ArrayBuffer, settings.uuid);
-      if (parsed.hasError || !parsed.addressRemote || !parsed.portRemote) {
-        safeCloseWebSocket(server, 1008, parsed.message || 'VLESS parse error');
-        cleanup();
+  const writableStream = new WritableStream<ArrayBuffer>({
+    async write(chunk) {
+      if (isDns && dnsRelay) {
+        dnsRelay.push(new Uint8Array(chunk));
         return;
       }
 
+      if (remoteSocketWrapper.value) {
+        const writer = remoteSocketWrapper.value.writable.getWriter();
+        await writer.write(new Uint8Array(chunk));
+        writer.releaseLock();
+        return;
+      }
+
+      const parsed = parseVlessHeader(chunk, settings.uuid);
+      if (parsed.hasError || !parsed.addressRemote || !parsed.portRemote) {
+        safeCloseWebSocket(server, 1008, parsed.message || 'VLESS parse error');
+        throw new Error(parsed.message || 'VLESS parse error');
+      }
+
       const vlessRespHeader = new Uint8Array([parsed.vlessVersion?.[0] ?? 0, 0]);
-      const payload = chunk.subarray(parsed.rawDataIndex ?? chunk.length);
+      const rawClientData = chunk.slice(parsed.rawDataIndex ?? chunk.byteLength);
 
       if (parsed.isUDP) {
         if (parsed.portRemote !== 53) {
           safeCloseWebSocket(server, 1008, 'Only UDP DNS (port 53) is supported');
-          cleanup();
-          return;
+          throw new Error('Only UDP DNS (port 53) is supported');
         }
+        isDns = true;
         dnsRelay = new DnsUdpRelay(server, settings, vlessRespHeader);
-        if (payload.length > 0) {
-          dnsRelay.push(payload);
+        if (rawClientData.byteLength > 0) {
+          dnsRelay.push(new Uint8Array(rawClientData));
         }
         return;
       }
 
-      connecting = true;
-      if (payload.length > 0) {
-        pendingChunks.push(payload);
-      }
-
-      try {
-        remoteSocket = await connectOutbound(
-          parsed.addressRemote,
-          parsed.portRemote,
-          settings,
-          dynamicProxyIp,
-        );
-        if (closed) {
-          await remoteSocket.close().catch(() => {});
-          return;
-        }
-
-        remoteWriter = remoteSocket.writable.getWriter();
-        connecting = false;
-
-        for (const queued of pendingChunks) {
-          await remoteWriter.write(queued);
-        }
-        pendingChunks = [];
-
-        void pumpRemoteToWs(remoteSocket, vlessRespHeader);
-      } catch {
-        cleanup();
-      }
-      return;
-    }
-
-    if (dnsRelay) {
-      dnsRelay.push(chunk);
-      return;
-    }
-
-    if (connecting) {
-      pendingChunks.push(chunk);
-      return;
-    }
-
-    if (remoteWriter) {
-      try {
-        await remoteWriter.write(chunk);
-      } catch {
-        cleanup();
-      }
-    }
-  };
-
-  server.addEventListener('message', (event) => {
-    const bytes = toUint8Array(event.data);
-    if (bytes) {
-      void handleChunk(bytes);
-    }
+      await handleTCPOutBound(
+        remoteSocketWrapper,
+        parsed.addressRemote,
+        parsed.portRemote,
+        rawClientData,
+        server,
+        vlessRespHeader,
+        settings,
+        dynamicProxyIp,
+      );
+    },
+    close() {
+      safeCloseTcpSocket(remoteSocketWrapper.value);
+    },
+    abort() {
+      safeCloseTcpSocket(remoteSocketWrapper.value);
+    },
   });
 
-  server.addEventListener('close', cleanup);
-  server.addEventListener('error', cleanup);
-
-  if (initialData && initialData.length > 0) {
-    void handleChunk(initialData);
-  }
+  readableWebSocketStream.pipeTo(writableStream).catch(() => {
+    safeCloseTcpSocket(remoteSocketWrapper.value);
+  });
 }
 
 export function handleVlessWebSocket(
@@ -308,12 +217,16 @@ export function handleVlessWebSocket(
   dynamicProxyIp?: string,
 ): Response {
   const pair = new WebSocketPair();
-  const client = pair[0];
-  const server = pair[1];
+  const [client, server] = Object.values(pair);
   server.accept();
+  try {
+    (server as WebSocket & { binaryType?: string }).binaryType = 'arraybuffer';
+  } catch {
+    // ignore in mocks without setter
+  }
 
-  const earlyData = decodeEarlyDataHeader(request.headers.get('sec-websocket-protocol'));
-  attachVlessWebSocketSession(server, settings, dynamicProxyIp, earlyData);
+  const earlyDataHeader = request.headers.get('sec-websocket-protocol') || '';
+  attachVlessWebSocketSession(server, settings, dynamicProxyIp, null, earlyDataHeader);
 
   return new Response(null, {
     status: 101,
