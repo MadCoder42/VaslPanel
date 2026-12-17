@@ -142,7 +142,7 @@ export function Layout({
   );
 
   return (
-    <div class="flex min-h-screen">
+    <div class="flex min-h-screen overflow-x-clip">
       {/* Desktop Sidebar */}
       <aside class="sticky top-0 hidden h-screen w-64 shrink-0 border-e border-slate-200/80 bg-white/75 backdrop-blur-xl dark:border-slate-800/80 dark:bg-slate-900/75 lg:block">
         {SidebarContent}
@@ -223,7 +223,9 @@ export function Layout({
         </header>
 
         {/* Page Content */}
-        <main class="mx-auto w-full max-w-6xl flex-1 px-4 py-6 pb-28 sm:px-6">{children}</main>
+        <main class="mx-auto w-full min-w-0 max-w-6xl flex-1 px-3 py-5 pb-28 sm:px-6 sm:py-6">
+          {children}
+        </main>
 
         {/* Sticky Dirty Save Bar */}
         {isDirty && (

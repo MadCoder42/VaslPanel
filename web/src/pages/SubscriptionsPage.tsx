@@ -211,21 +211,27 @@ export function SubscriptionsPage({
   const renderItem = (item: SubItemDef) => (
     <div
       key={item.key}
-      class="flex flex-col justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/75 p-4 transition hover:border-brand-400/60 dark:border-slate-800 dark:bg-slate-950/50"
+      class="flex min-w-0 flex-col justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/75 p-3.5 transition hover:border-brand-400/60 dark:border-slate-800 dark:bg-slate-950/50 sm:p-4"
     >
-      <div>
-        <div class="flex items-center gap-2">
-          <span class={`rounded-md px-2 py-0.5 text-[10px] font-bold ${item.badgeColor}`}>
+      <div class="min-w-0">
+        <div class="flex flex-wrap items-center gap-2">
+          <span
+            class={`shrink-0 whitespace-nowrap rounded-md px-2 py-0.5 text-[10px] font-bold ${item.badgeColor}`}
+          >
             {item.badge}
           </span>
-          <h3 class="text-sm font-bold text-slate-900 dark:text-white">{item.title}</h3>
+          <h3 class="min-w-0 break-words text-sm font-bold text-slate-900 dark:text-white">
+            {item.title}
+          </h3>
         </div>
-        <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{item.desc}</p>
+        <p class="mt-1.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+          {item.desc}
+        </p>
       </div>
 
       <code
         dir="ltr"
-        class="block truncate rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300"
+        class="block w-full max-w-full truncate rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-left font-mono text-xs text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300"
       >
         {item.url}
       </code>
@@ -234,24 +240,27 @@ export function SubscriptionsPage({
         <button
           type="button"
           onClick={() => handleCopy(item.url)}
-          class="btn-secondary px-3 py-1.5 text-xs"
+          class="btn-secondary flex-1 whitespace-nowrap px-3 py-1.5 text-xs sm:flex-initial"
         >
-          <Copy class="h-3.5 w-3.5" />
+          <Copy class="h-3.5 w-3.5 shrink-0" />
           <span>{t('copy')}</span>
         </button>
 
         <button
           type="button"
           onClick={() => onOpenQr(item.title, item.url, item.allowQrDeepLinks)}
-          class="btn-primary px-3 py-1.5 text-xs"
+          class="btn-primary flex-1 whitespace-nowrap px-3 py-1.5 text-xs sm:flex-initial"
         >
-          <QrCode class="h-3.5 w-3.5" />
+          <QrCode class="h-3.5 w-3.5 shrink-0" />
           <span>{t('qrCode')}</span>
         </button>
 
         {item.deepLinkApp && (
-          <a href={item.deepLinkApp.href} class="btn-secondary px-3 py-1.5 text-xs">
-            <ExternalLink class="h-3.5 w-3.5" />
+          <a
+            href={item.deepLinkApp.href}
+            class="btn-secondary flex-1 whitespace-nowrap px-3 py-1.5 text-xs sm:flex-initial"
+          >
+            <ExternalLink class="h-3.5 w-3.5 shrink-0" />
             <span>{item.deepLinkApp.label}</span>
           </a>
         )}
@@ -260,9 +269,9 @@ export function SubscriptionsPage({
           <a
             href={item.url}
             download={item.downloadName}
-            class="btn-secondary px-3 py-1.5 text-xs"
+            class="btn-secondary flex-1 whitespace-nowrap px-3 py-1.5 text-xs sm:flex-initial"
           >
-            <Download class="h-3.5 w-3.5" />
+            <Download class="h-3.5 w-3.5 shrink-0" />
             <span>{t('subDownloadConf')}</span>
           </a>
         )}
@@ -319,17 +328,17 @@ export function SubscriptionsPage({
 
       {/* Core Proxy Subscriptions */}
       <Card title={t('subCoreGroup')} icon={<Link2 class="h-5 w-5" />}>
-        <div class="grid gap-4 md:grid-cols-2">{coreItems.map(renderItem)}</div>
+        <div class="grid grid-cols-1 gap-3.5 md:grid-cols-2 sm:gap-4">{coreItems.map(renderItem)}</div>
       </Card>
 
       {/* WARP Subscriptions */}
       <Card title={t('subWarpGroup')} icon={<Sparkles class="h-5 w-5" />}>
-        <div class="grid gap-4 md:grid-cols-2">{warpItems.map(renderItem)}</div>
+        <div class="grid grid-cols-1 gap-3.5 md:grid-cols-2 sm:gap-4">{warpItems.map(renderItem)}</div>
       </Card>
 
       {/* Private Services */}
       <Card title={t('subServiceGroup')} icon={<Globe class="h-5 w-5" />}>
-        <div class="grid gap-4 md:grid-cols-2">{serviceItems.map(renderItem)}</div>
+        <div class="grid grid-cols-1 gap-3.5 md:grid-cols-2 sm:gap-4">{serviceItems.map(renderItem)}</div>
       </Card>
     </div>
   );

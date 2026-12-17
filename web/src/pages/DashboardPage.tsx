@@ -114,9 +114,9 @@ export function DashboardPage({
       )}
 
       {/* Telemetry Summary Cards */}
-      <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {/* Edge Colo */}
-        <div class="glass-card p-5">
+        <div class="glass-card min-w-0 p-4 sm:p-5">
           <div class="flex items-center justify-between">
             <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">
               {t('dashEdgeLocation')}
@@ -214,32 +214,34 @@ export function DashboardPage({
           </button>
         }
       >
-        <div class="grid gap-3.5 md:grid-cols-2">
+        <div class="grid grid-cols-1 gap-3.5 md:grid-cols-2">
           {quickSubs.map((item) => (
             <div
               key={item.id}
-              class="flex flex-col justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 transition hover:border-brand-400/60 dark:border-slate-800 dark:bg-slate-950/50"
+              class="flex min-w-0 flex-col justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5 transition hover:border-brand-400/60 dark:border-slate-800 dark:bg-slate-950/50 sm:p-4"
             >
-              <div class="flex items-start justify-between gap-2">
-                <div class="min-w-0">
-                  <div class="flex items-center gap-2">
+              <div class="flex min-w-0 items-start justify-between gap-2">
+                <div class="min-w-0 flex-1">
+                  <div class="flex flex-wrap items-center gap-2">
                     <span
-                      class={`rounded-md bg-gradient-to-r px-2 py-0.5 text-[10px] font-bold text-white ${item.accent}`}
+                      class={`shrink-0 whitespace-nowrap rounded-md bg-gradient-to-r px-2 py-0.5 text-[10px] font-bold text-white ${item.accent}`}
                     >
                       {item.badge}
                     </span>
-                    <h3 class="truncate text-sm font-bold text-slate-900 dark:text-white">
+                    <h3 class="min-w-0 break-words text-sm font-bold text-slate-900 dark:text-white">
                       {item.title}
                     </h3>
                   </div>
-                  <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{item.desc}</p>
+                  <p class="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                    {item.desc}
+                  </p>
                 </div>
               </div>
 
-              <div class="flex items-center gap-2">
+              <div class="flex min-w-0 items-center gap-2">
                 <code
                   dir="ltr"
-                  class="flex-1 truncate rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300"
+                  class="min-w-0 flex-1 truncate rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-left font-mono text-xs text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300"
                 >
                   {item.url}
                 </code>

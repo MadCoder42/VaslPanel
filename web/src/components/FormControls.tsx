@@ -13,18 +13,20 @@ interface CardProps {
 
 export function Card({ title, description, icon, actions, children, className = '' }: CardProps) {
   return (
-    <section class={`glass-card p-5 sm:p-6 ${className}`}>
+    <section class={`glass-card min-w-0 overflow-hidden p-4 sm:p-6 ${className}`}>
       {(title || actions) && (
         <div class="mb-5 flex flex-wrap items-start justify-between gap-3">
-          <div class="flex items-start gap-3">
+          <div class="flex min-w-0 flex-1 items-start gap-3">
             {icon && (
               <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-500/10 text-brand-600 dark:bg-brand-400/15 dark:text-brand-400">
                 {icon}
               </div>
             )}
-            <div>
+            <div class="min-w-0 flex-1">
               {title && (
-                <h2 class="text-base font-bold text-slate-900 dark:text-white">{title}</h2>
+                <h2 class="break-words text-base font-bold text-slate-900 dark:text-white">
+                  {title}
+                </h2>
               )}
               {description && (
                 <p class="mt-0.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
@@ -33,7 +35,7 @@ export function Card({ title, description, icon, actions, children, className = 
               )}
             </div>
           </div>
-          {actions && <div class="flex flex-wrap items-center gap-2">{actions}</div>}
+          {actions && <div class="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
         </div>
       )}
       {children}
