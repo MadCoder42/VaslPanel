@@ -93,6 +93,39 @@ Visit `https://<your-domain>/panel` (or your custom `PANEL_PATH`) to set your ad
 
 ---
 
+## ProxyIP Guide: Finding, Testing & Configuring
+
+**ProxyIP** allows Cloudflare Workers to reach websites hosted behind Cloudflare (such as `chatgpt.com` or `ip.sb`), since Cloudflare Workers block direct Worker-to-Cloudflare TCP connections by default.
+
+> **Important:** ProxyIP is a **Worker-side** setting stored in Cloudflare KV. Unlike **Clean IPs / Clean Domains** (which generate client-side nodes in your subscription), adding ProxyIPs does not change your subscription links — **it takes effect immediately for all existing configs as soon as you click Save in the panel (no client subscription refresh needed).**
+
+### 1. Where to Get ProxyIPs
+
+* **Public ProxyIP Domains (Quickest):**
+  You can add one or more auto-maintained public domains:
+  * `bpb.yousef.isegaro.com:443`
+  * `proxyip.fxxk.dedyn.io:443`
+  * `proxyip.sg.fxxk.dedyn.io:443` (Singapore)
+  * `proxyip.us.fxxk.dedyn.io:443` (United States)
+  * `proxyip.jp.fxxk.dedyn.io:443` (Japan)
+  * You can also search GitHub for `cloudflare proxyip list` to find daily-scanned ProxyIP lists.
+* **Find Dedicated, Low-Load ProxyIPs (Best Speed):**
+  Use **FOFA**, **Shodan**, or **Censys** to find non-Cloudflare hosts (`ASN != 13335`) that relay Cloudflare traffic on port `443`. Example FOFA query:
+  ```text
+  server=="cloudflare" && port=="443" && asn!="13335" && country=="DE"
+  ```
+  *(Replace `DE` with other country codes like `NL`, `FI`, `GB`, or `US`.)*
+* **Zero-Maintenance Alternative (NAT64):**
+  If you prefer not to maintain ProxyIPs, go to **Network → Worker-Side Outbound Mode** and select **NAT64 Translation (IPv6)**. The default prefix (`2602:fc59:b0:64::`) is pre-configured and routes Cloudflare-fronted destinations without external ProxyIPs.
+
+### 2. Testing & Enabling in Vasl Panel
+
+1. Open the **Tools** tab in Vasl Panel and use the built-in **ProxyIP Connectivity Checker** (`/api/tools/check-proxyip`) to verify reachability and latency before saving.
+2. Go to **Network → Worker-Side Outbound Mode**, select **ProxyIP Relay**, and enter 2–3 healthy targets (`host:port` or `ip:port`).
+3. Click **Save**, then test a Cloudflare-fronted site (such as `chatgpt.com` or `ip.sb`) through your existing proxy connection.
+
+---
+
 ## Useful Scripts
 
 | Script | Description |
