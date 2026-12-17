@@ -118,7 +118,11 @@ export function handleSubscriptionRequest(
     }
 
     if (mode === 'xray') {
-      const body = JSON.stringify(generateXrayConfigs(settings, host), null, 2);
+      const body = JSON.stringify(
+        generateXrayConfigs(settings, host, { forceFragment: false }),
+        null,
+        2,
+      );
       return new Response(body, {
         status: 200,
         headers: buildSubscriptionHeaders(

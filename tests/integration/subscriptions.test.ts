@@ -89,14 +89,21 @@ describe('Subscription Router & User-Agent Auto-Detection Integration', () => {
     const xrayRes = await fetchSub('/my-secret-sub/xray');
     expect(xrayRes.status).toBe(200);
     assertStandardSubscriptionHeaders(xrayRes, 'vasl-xray.json');
-    const xrayJson = (await xrayRes.json()) as Record<string, any>;
-    expect(xrayJson.routing.balancers[0].tag).toBe('best-ping');
+    const xrayJson = (await xrayRes.json()) as Record<string, any>[];
+    expect(Array.isArray(xrayJson)).toBe(true);
+    expect(xrayJson.length).toBeGreaterThan(1);
+    expect(xrayJson[0].remarks).not.toContain('(Fragment)');
+    expect(xrayJson[0].outbounds.some((o: any) => o.tag === 'fragment')).toBe(false);
+    expect(xrayJson[xrayJson.length - 1].routing.balancers[0].tag).toBe('best-ping');
 
     const fragRes = await fetchSub('/my-secret-sub/fragment');
     expect(fragRes.status).toBe(200);
     assertStandardSubscriptionHeaders(fragRes, 'vasl-fragment.json');
-    const fragJson = (await fragRes.json()) as Record<string, any>;
-    expect(fragJson.outbounds.some((o: any) => o.tag === 'fragment')).toBe(true);
+    const fragJson = (await fragRes.json()) as Record<string, any>[];
+    expect(Array.isArray(fragJson)).toBe(true);
+    expect(fragJson.length).toBeGreaterThan(1);
+    expect(fragJson[0].remarks).toContain('(Fragment)');
+    expect(fragJson[0].outbounds.some((o: any) => o.tag === 'fragment')).toBe(true);
 
     const sbRes = await fetchSub('/my-secret-sub/singbox');
     expect(sbRes.status).toBe(200);

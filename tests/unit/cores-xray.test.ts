@@ -4,50 +4,73 @@ import { createDefaultSettings } from '../../src/shared/defaults';
 import { createMockWarpAccount } from '../fixtures/mock-kv';
 
 describe('Xray JSON core generators', () => {
-  it('generates normal Xray config, forceFragment, noise, mux, and observatory/balancer', () => {
+  it('generates BPB-style Xray config array (all CleanIPs/Domains + Best Ping), forceFragment, noise, mux, and filters Non-TLS in Fragment', () => {
     const settings = createDefaultSettings({
       UUID: '11223344-5566-4778-99aa-bbccddeeff00',
       TROJAN_PASSWORD: 'TrojanSecretPassword',
     });
     settings.cleanIPs = ['104.16.132.229'];
+    settings.cleanDomains = ['cdn.example.net'];
     settings.tlsPorts = [443, 8443];
+    settings.enableNonTls = true;
+    settings.nonTlsPorts = [80];
     settings.fragment.enabled = false;
     settings.noise.enabled = true;
     settings.mux.enabled = true;
     settings.mux.concurrency = 12;
 
-    const normalCfg = generateXrayConfigs(settings, 'edge.example.com') as Record<string, any>;
-    expect(normalCfg.outbounds.some((o: any) => o.tag === 'fragment')).toBe(false);
-    const noiseOut = normalCfg.outbounds.find((o: any) => o.tag === 'noise');
+    // 2 protocols x 2 targets x 3 ports = 12 single configs + 1 Best Ping = 13
+    const normalConfigs = generateXrayConfigs(settings, 'edge.example.com') as Record<string, any>[];
+    expect(Array.isArray(normalConfigs)).toBe(true);
+    expect(normalConfigs).toHaveLength(13);
+
+    const firstNormal = normalConfigs[0];
+    expect(firstNormal.outbounds.some((o: any) => o.tag === 'fragment')).toBe(false);
+    expect(firstNormal.routing.balancers).toBeUndefined();
+    expect(firstNormal.observatory).toBeUndefined();
+    const noiseOut = firstNormal.outbounds.find((o: any) => o.tag === 'noise');
     expect(noiseOut).toBeDefined();
     expect(noiseOut.settings.noises[0]).toMatchObject({
       type: settings.noise.type,
       packet: settings.noise.packet,
     });
 
-    const vlessOut = normalCfg.outbounds.find((o: any) => o.protocol === 'vless');
+    const vlessOut = firstNormal.outbounds.find((o: any) => o.protocol === 'vless');
+    expect(vlessOut.tag).toBe('proxy');
     expect(vlessOut.streamSettings.sockopt.dialerProxy).toBe('noise');
     expect(vlessOut.mux).toMatchObject({ enabled: true, concurrency: 12 });
-    expect(normalCfg.routing.balancers[0]).toMatchObject({
+
+    const bestPingNormal = normalConfigs[normalConfigs.length - 1];
+    expect(bestPingNormal.remarks).toContain('Best Ping');
+    expect(bestPingNormal.routing.balancers[0]).toMatchObject({
       tag: 'best-ping',
       strategy: { type: 'leastPing' },
     });
-    expect(normalCfg.observatory.subjectSelector).toEqual(['proxy-']);
+    expect(bestPingNormal.observatory.subjectSelector).toEqual(['proxy-']);
 
-    // forceFragment overrides fragment.enabled = false
-    const fragCfg = generateXrayConfigs(settings, 'edge.example.com', {
+    // forceFragment overrides fragment.enabled = false and excludes Non-TLS ports
+    // 2 protocols x 2 targets x 2 TLS ports = 8 single configs + 1 Best Ping = 9
+    const fragConfigs = generateXrayConfigs(settings, 'edge.example.com', {
       forceFragment: true,
-    }) as Record<string, any>;
-    expect(fragCfg.remarks).toContain('(Fragment)');
-    const fragOut = fragCfg.outbounds.find((o: any) => o.tag === 'fragment');
+    }) as Record<string, any>[];
+    expect(Array.isArray(fragConfigs)).toBe(true);
+    expect(fragConfigs).toHaveLength(9);
+
+    const firstFrag = fragConfigs[0];
+    expect(firstFrag.remarks).toContain('(Fragment)');
+    expect(firstFrag.remarks).toContain('104.16.132.229:443');
+    const fragOut = firstFrag.outbounds.find((o: any) => o.tag === 'fragment');
     expect(fragOut).toBeDefined();
     expect(fragOut.settings.fragment).toEqual({
       packets: settings.fragment.packets,
       length: settings.fragment.length,
       interval: settings.fragment.interval,
     });
-    const fragVless = fragCfg.outbounds.find((o: any) => o.protocol === 'vless');
+    const fragVless = firstFrag.outbounds.find((o: any) => o.protocol === 'vless');
     expect(fragVless.streamSettings.sockopt.dialerProxy).toBe('fragment');
+    expect(fragConfigs.some((c) => c.remarks.includes('cdn.example.net:8443'))).toBe(true);
+    expect(fragConfigs.some((c) => c.remarks.includes(':80'))).toBe(false);
+    expect(fragConfigs[fragConfigs.length - 1].remarks).toContain('Best Ping (Fragment)');
   });
 
   it('wires client-side Chain Proxy outbound and routes default traffic through chain', () => {
@@ -57,11 +80,13 @@ describe('Xray JSON core generators', () => {
     settings.chainProxyUri =
       'vless://aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee@exit.example.net:443?security=reality&sni=www.microsoft.com&fp=chrome&pbk=PUBKEY123&sid=abcd&flow=xtls-rprx-vision#ExitNode';
 
-    const cfg = generateXrayConfigs(settings, 'edge.example.com') as Record<string, any>;
+    const configs = generateXrayConfigs(settings, 'edge.example.com') as Record<string, any>[];
+    expect(Array.isArray(configs)).toBe(true);
+    const cfg = configs[0];
     const chainOut = cfg.outbounds[0];
     expect(chainOut.tag).toBe('chain');
     expect(chainOut.protocol).toBe('vless');
-    expect(chainOut.streamSettings.sockopt.dialerProxy).toBe('proxy-1');
+    expect(chainOut.streamSettings.sockopt.dialerProxy).toBe('proxy');
     expect(chainOut.streamSettings.realitySettings).toMatchObject({
       serverName: 'www.microsoft.com',
       publicKey: 'PUBKEY123',
@@ -72,7 +97,7 @@ describe('Xray JSON core generators', () => {
     expect(finalRule.outboundTag).toBe('chain');
   });
 
-  it('generates routing rules for LAN, IR, CN, RU, Ads, QUIC, custom rules, and FakeDNS', () => {
+  it('generates standard geosite routing rules (without non-standard malware/phishing), QUIC, custom rules, and FakeDNS', () => {
     const settings = createDefaultSettings();
     settings.routing = {
       bypassLan: true,
@@ -93,7 +118,8 @@ describe('Xray JSON core generators', () => {
     };
     settings.dns.fakeDns = true;
 
-    const cfg = generateXrayConfigs(settings, 'edge.example.com') as Record<string, any>;
+    const configs = generateXrayConfigs(settings, 'edge.example.com') as Record<string, any>[];
+    const cfg = configs[0];
     expect(cfg.fakedns).toEqual([{ ipPool: '198.18.0.0/15', poolSize: 65535 }]);
     expect(cfg.dns.servers[0]).toBe('fakedns');
     expect(cfg.inbounds[0].sniffing.destOverride).toContain('fakedns');
@@ -108,6 +134,8 @@ describe('Xray JSON core generators', () => {
           Array.isArray(r.domain) &&
           r.domain.includes('geosite:category-ads-all') &&
           r.domain.includes('geosite:category-porn') &&
+          !r.domain.includes('geosite:malware') &&
+          !r.domain.includes('geosite:phishing') &&
           r.outboundTag === 'block',
       ),
     ).toBe(true);
@@ -115,7 +143,8 @@ describe('Xray JSON core generators', () => {
       rules.some(
         (r) =>
           Array.isArray(r.domain) &&
-          r.domain.includes('geosite:ir') &&
+          r.domain.includes('domain:ir') &&
+          !r.domain.includes('geosite:ir') &&
           r.domain.includes('geosite:cn') &&
           r.domain.includes('geosite:ru') &&
           r.outboundTag === 'direct',

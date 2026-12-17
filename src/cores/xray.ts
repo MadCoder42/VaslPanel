@@ -18,7 +18,7 @@ function buildXrayDns(settings: PanelSettings): Record<string, unknown> {
   servers.push(settings.dns.remoteDns);
 
   const bypassDomains: string[] = [];
-  if (settings.routing.bypassIran) bypassDomains.push('geosite:ir');
+  if (settings.routing.bypassIran) bypassDomains.push('domain:ir');
   if (settings.routing.bypassChina) bypassDomains.push('geosite:cn');
   if (settings.routing.bypassRussia) bypassDomains.push('geosite:ru');
   if (settings.routing.customBypassDomains.length > 0) {
@@ -29,7 +29,6 @@ function buildXrayDns(settings: PanelSettings): Record<string, unknown> {
     servers.push({
       address: settings.dns.localDns,
       domains: bypassDomains,
-      expectIPs: settings.routing.bypassIran ? ['geoip:ir'] : undefined,
     });
   } else {
     servers.push(settings.dns.localDns);
@@ -110,10 +109,9 @@ function buildXrayRoutingRules(
     rules.push({ type: 'field', ip: r.customProxyIPs, ...proxyTarget });
   }
 
+  // Only include tags present in standard v2fly geosite.dat so clients never fail routing init
   const blockGeosites: string[] = [];
   if (r.blockAds) blockGeosites.push('geosite:category-ads-all');
-  if (r.blockMalware) blockGeosites.push('geosite:malware');
-  if (r.blockPhishing) blockGeosites.push('geosite:phishing');
   if (r.blockPorn) blockGeosites.push('geosite:category-porn');
   if (blockGeosites.length > 0) {
     rules.push({ type: 'field', domain: blockGeosites, outboundTag: 'block' });
@@ -126,7 +124,9 @@ function buildXrayRoutingRules(
     directIPs.push('geoip:private');
   }
   if (r.bypassIran) {
-    directDomains.push('geosite:ir');
+    // Standard v2fly geosite.dat does not contain code "IR" (causes EOF error in v2rayNG);
+    // use native domain:ir + standard geoip:ir instead.
+    directDomains.push('domain:ir');
     directIPs.push('geoip:ir');
   }
   if (r.bypassChina) {
@@ -157,6 +157,7 @@ function buildXrayRoutingRules(
 function buildXrayProxyOutbound(
   node: GeneratedNodeEndpoint,
   settings: PanelSettings,
+  tag: string,
   dialerProxyTag?: string,
 ): Record<string, unknown> {
   const streamSettings: Record<string, unknown> = {
@@ -166,6 +167,7 @@ function buildXrayProxyOutbound(
       path: node.wsPathWithEd,
       headers: {
         Host: node.host,
+        'User-Agent': DEFAULT_WS_USER_AGENT,
       },
     },
     sockopt: {
@@ -186,7 +188,7 @@ function buildXrayProxyOutbound(
   }
 
   const outbound: Record<string, unknown> = {
-    tag: node.id,
+    tag,
     protocol: node.protocol,
     settings:
       node.protocol === 'vless'
@@ -363,29 +365,15 @@ function buildXrayChainOutbound(
   };
 }
 
-export function generateXrayConfigs(
+function buildAuxiliaryOutbounds(
   settings: PanelSettings,
-  host: string,
-  options?: { forceFragment?: boolean },
-): Record<string, unknown> {
-  const endpoints = buildNodeEndpoints(settings, host);
-  const useFragment = Boolean(options?.forceFragment || settings.fragment.enabled);
-  const useNoise = Boolean(settings.noise.enabled);
-  const dialerTag = useFragment ? 'fragment' : useNoise ? 'noise' : undefined;
-
-  const outbounds: Record<string, unknown>[] = [];
-  const chain = parseChainProxyUri(settings.chainProxyUri);
-
-  for (const node of endpoints) {
-    outbounds.push(buildXrayProxyOutbound(node, settings, dialerTag));
-  }
-
-  if (chain && endpoints.length > 0) {
-    outbounds.unshift(buildXrayChainOutbound(chain, endpoints[0].id));
-  }
+  useFragment: boolean,
+  useNoise: boolean,
+): Record<string, unknown>[] {
+  const aux: Record<string, unknown>[] = [];
 
   if (useFragment) {
-    outbounds.push({
+    aux.push({
       tag: 'fragment',
       protocol: 'freedom',
       settings: {
@@ -406,7 +394,7 @@ export function generateXrayConfigs(
   }
 
   if (useNoise) {
-    outbounds.push({
+    aux.push({
       tag: 'noise',
       protocol: 'freedom',
       settings: {
@@ -423,7 +411,7 @@ export function generateXrayConfigs(
     });
   }
 
-  outbounds.push(
+  aux.push(
     {
       tag: 'direct',
       protocol: 'freedom',
@@ -436,14 +424,60 @@ export function generateXrayConfigs(
     },
   );
 
-  const defaultProxyTarget = chain
-    ? { outboundTag: 'chain' }
-    : endpoints.length > 1
-      ? { balancerTag: 'best-ping' }
-      : { outboundTag: endpoints[0]?.id || 'direct' };
+  return aux;
+}
+
+function buildSingleNodeXrayConfig(
+  node: GeneratedNodeEndpoint,
+  settings: PanelSettings,
+  chain: ChainProxyParsed | null,
+  useFragment: boolean,
+  useNoise: boolean,
+): Record<string, unknown> {
+  const dialerTag = useFragment ? 'fragment' : useNoise ? 'noise' : undefined;
+  const outbounds: Record<string, unknown>[] = [];
+
+  if (chain) {
+    outbounds.push(buildXrayChainOutbound(chain, 'proxy'));
+  }
+  outbounds.push(buildXrayProxyOutbound(node, settings, 'proxy', dialerTag));
+  outbounds.push(...buildAuxiliaryOutbounds(settings, useFragment, useNoise));
+
+  const proxyTarget = chain ? { outboundTag: 'chain' } : { outboundTag: 'proxy' };
 
   const config: Record<string, unknown> = {
-    remarks: `${settings.profileTitle}${useFragment ? ' (Fragment)' : ''}`,
+    remarks: `${node.label}${useFragment ? ' (Fragment)' : ''}`,
+    log: { loglevel: 'warning' },
+    dns: buildXrayDns(settings),
+    inbounds: buildXrayInbounds(settings),
+    outbounds,
+    routing: {
+      domainStrategy: 'IPIfNonMatch',
+      rules: buildXrayRoutingRules(settings, proxyTarget),
+    },
+  };
+
+  if (settings.dns.fakeDns) {
+    config.fakedns = [{ ipPool: '198.18.0.0/15', poolSize: 65535 }];
+  }
+
+  return config;
+}
+
+function buildBestPingXrayConfig(
+  endpoints: GeneratedNodeEndpoint[],
+  settings: PanelSettings,
+  useFragment: boolean,
+  useNoise: boolean,
+): Record<string, unknown> {
+  const dialerTag = useFragment ? 'fragment' : useNoise ? 'noise' : undefined;
+  const outbounds: Record<string, unknown>[] = endpoints.map((node) =>
+    buildXrayProxyOutbound(node, settings, node.id, dialerTag),
+  );
+  outbounds.push(...buildAuxiliaryOutbounds(settings, useFragment, useNoise));
+
+  const config: Record<string, unknown> = {
+    remarks: `${settings.profileTitle} | Best Ping${useFragment ? ' (Fragment)' : ''}`,
     log: { loglevel: 'warning' },
     dns: buildXrayDns(settings),
     inbounds: buildXrayInbounds(settings),
@@ -457,7 +491,7 @@ export function generateXrayConfigs(
           strategy: { type: 'leastPing' },
         },
       ],
-      rules: buildXrayRoutingRules(settings, defaultProxyTarget),
+      rules: buildXrayRoutingRules(settings, { balancerTag: 'best-ping' }),
     },
     observatory: {
       subjectSelector: ['proxy-'],
@@ -472,6 +506,35 @@ export function generateXrayConfigs(
   }
 
   return config;
+}
+
+export function generateXrayConfigs(
+  settings: PanelSettings,
+  host: string,
+  options?: { forceFragment?: boolean },
+): Record<string, unknown>[] {
+  const allEndpoints = buildNodeEndpoints(settings, host);
+  const useFragment =
+    options?.forceFragment !== undefined
+      ? options.forceFragment
+      : Boolean(settings.fragment.enabled);
+  const useNoise = Boolean(settings.noise.enabled);
+
+  // BPB-style: Fragment configs (tlshello) target TLS endpoints only (fallback to all if none)
+  const tlsEndpoints = useFragment ? allEndpoints.filter((node) => node.tls) : allEndpoints;
+  const endpoints = tlsEndpoints.length > 0 ? tlsEndpoints : allEndpoints;
+
+  const chain = parseChainProxyUri(settings.chainProxyUri);
+  const configs: Record<string, unknown>[] = endpoints.map((node) =>
+    buildSingleNodeXrayConfig(node, settings, chain, useFragment, useNoise),
+  );
+
+  // Append a Best Ping auto-balancer profile when multiple nodes exist (BPB-style)
+  if (endpoints.length > 1 && !chain) {
+    configs.push(buildBestPingXrayConfig(endpoints, settings, useFragment, useNoise));
+  }
+
+  return configs;
 }
 
 function buildXrayWireGuardOutbound(
