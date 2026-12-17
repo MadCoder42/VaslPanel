@@ -1,0 +1,22 @@
+name = "vasl-panel"
+main = "dist/worker/worker.js"
+compatibility_date = "2025-01-15"
+compatibility_flags = ["nodejs_compat"]
+
+# Bind a Cloudflare KV Namespace for persistent panel settings & WARP accounts.
+# Create via: npx wrangler kv namespace create PANEL_KV
+# [[kv_namespaces]]
+# binding = "PANEL_KV"
+# id = "YOUR_KV_NAMESPACE_ID"
+
+[vars]
+# Optional fallback values when KV is not bound or for initial bootstrap:
+# UUID = "00000000-0000-4000-8000-000000000000"
+# TROJAN_PASSWORD = "change-me-trojan-password"
+# ADMIN_PASSWORD = "change-me-admin-password"
+# PANEL_PATH = "panel"
+# SUB_PATH = "sub"
+# PROXY_IP = ""
+# FALLBACK_URL = ""
+# TG_BOT_TOKEN = ""
+# TG_CHAT_ID = ""

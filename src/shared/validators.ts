@@ -1,0 +1,184 @@
+import { FINGERPRINTS, NON_TLS_PORTS, TLS_PORTS } from './constants';
+import type { PanelSettings } from './types';
+
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+const IPV4_REGEX =
+  /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/;
+
+const IPV6_REGEX = /^\[?[0-9a-fA-F:]+\]?$/;
+
+const DOMAIN_REGEX =
+  /^(?=.{1,253}$)(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,63}$/;
+
+const PATH_SEGMENT_REGEX = /^[a-zA-Z0-9_-]{2,64}$/;
+
+const RANGE_REGEX = /^\d+(?:-\d+)?$/;
+
+export function isValidUuid(value: string): boolean {
+  return UUID_REGEX.test(value.trim());
+}
+
+export function isValidIPv4(value: string): boolean {
+  return IPV4_REGEX.test(value.trim());
+}
+
+export function isValidIPv6(value: string): boolean {
+  const clean = value.trim().replace(/^\[|\]$/g, '');
+  if (!clean.includes(':') || !IPV6_REGEX.test(clean)) return false;
+  const parts = clean.split(':');
+  return parts.length >= 3 && parts.length <= 8;
+}
+
+export function isValidDomain(value: string): boolean {
+  return DOMAIN_REGEX.test(value.trim());
+}
+
+export function isValidIpOrDomain(value: string): boolean {
+  const v = value.trim();
+  return isValidIPv4(v) || isValidIPv6(v) || isValidDomain(v);
+}
+
+export function isValidHostPort(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+
+  // Bracketed IPv6 with optional port: [2606:...]:443
+  if (trimmed.startsWith('[')) {
+    const closeIdx = trimmed.indexOf(']');
+    if (closeIdx === -1) return false;
+    const ip = trimmed.slice(1, closeIdx);
+    if (!isValidIPv6(ip)) return false;
+    const rest = trimmed.slice(closeIdx + 1);
+    if (!rest) return true;
+    if (!rest.startsWith(':')) return false;
+    const port = Number(rest.slice(1));
+    return Number.isInteger(port) && port >= 1 && port <= 65535;
+  }
+
+  // Raw IPv6 without port
+  const colonCount = (trimmed.match(/:/g) || []).length;
+  if (colonCount > 1) {
+    return isValidIPv6(trimmed);
+  }
+
+  // IPv4 or domain with optional :port
+  const [host, portStr] = trimmed.split(':');
+  if (!isValidIPv4(host) && !isValidDomain(host)) return false;
+  if (portStr === undefined) return true;
+  const port = Number(portStr);
+  return Number.isInteger(port) && port >= 1 && port <= 65535;
+}
+
+export function isValidChainProxyUri(uri: string): boolean {
+  const trimmed = uri.trim();
+  if (!trimmed) return true;
+  return /^(vless|trojan|ss|socks|socks5|http|https):\/\//i.test(trimmed);
+}
+
+export function sanitizePathSegment(path: string): string {
+  return path.trim().replace(/^\/+|\/+$/g, '');
+}
+
+export function validateSettings(settings: PanelSettings): Record<string, string> {
+  const errors: Record<string, string> = {};
+
+  if (!PATH_SEGMENT_REGEX.test(sanitizePathSegment(settings.panelPath))) {
+    errors.panelPath = 'Panel path must be 2-64 alphanumeric, dash, or underscore characters.';
+  }
+
+  if (!PATH_SEGMENT_REGEX.test(sanitizePathSegment(settings.subPath))) {
+    errors.subPath = 'Subscription path must be 2-64 alphanumeric, dash, or underscore characters.';
+  }
+
+  if (sanitizePathSegment(settings.panelPath) === sanitizePathSegment(settings.subPath)) {
+    errors.subPath = 'Subscription path must be different from panel path.';
+  }
+
+  if (!isValidUuid(settings.uuid)) {
+    errors.uuid = 'UUID must be a valid RFC 4122 UUID.';
+  }
+
+  if (settings.trojanEnabled && settings.trojanPassword.trim().length < 6) {
+    errors.trojanPassword = 'Trojan password must be at least 6 characters.';
+  }
+
+  if (!settings.wsPath.startsWith('/')) {
+    errors.wsPath = 'WebSocket path must start with "/".';
+  }
+
+  if (settings.earlyData < 0 || settings.earlyData > 8192) {
+    errors.earlyData = 'Early data must be between 0 and 8192 bytes.';
+  }
+
+  if (!FINGERPRINTS.includes(settings.fingerprint)) {
+    errors.fingerprint = 'Unsupported uTLS fingerprint.';
+  }
+
+  const validTls = new Set<number>(TLS_PORTS);
+  if (settings.tlsPorts.length === 0 || settings.tlsPorts.some((p) => !validTls.has(p))) {
+    errors.tlsPorts = 'Select at least one valid Cloudflare TLS port.';
+  }
+
+  const validNonTls = new Set<number>(NON_TLS_PORTS);
+  if (settings.enableNonTls && settings.nonTlsPorts.some((p) => !validNonTls.has(p))) {
+    errors.nonTlsPorts = 'Invalid Cloudflare Non-TLS port selected.';
+  }
+
+  for (const ip of settings.cleanIPs) {
+    if (!isValidIpOrDomain(ip)) {
+      errors.cleanIPs = `Invalid clean IP or domain: ${ip}`;
+      break;
+    }
+  }
+
+  for (const domain of settings.cleanDomains) {
+    if (!isValidDomain(domain)) {
+      errors.cleanDomains = `Invalid clean domain: ${domain}`;
+      break;
+    }
+  }
+
+  for (const pip of settings.proxyIPs) {
+    if (!isValidHostPort(pip)) {
+      errors.proxyIPs = `Invalid ProxyIP entry: ${pip}`;
+      break;
+    }
+  }
+
+  if (settings.outboundMode === 'nat64' && !settings.nat64Prefix.includes(':')) {
+    errors.nat64Prefix = 'NAT64 prefix must be a valid IPv6 prefix (e.g., 2602:fc59:b0:64::).';
+  }
+
+  if (!isValidChainProxyUri(settings.chainProxyUri)) {
+    errors.chainProxyUri =
+      'Chain proxy URI must start with vless://, trojan://, ss://, socks://, or http://.';
+  }
+
+  if (settings.fragment.enabled) {
+    if (!RANGE_REGEX.test(settings.fragment.length)) {
+      errors.fragmentLength = 'Fragment length must be a number or min-max range (e.g., 100-200).';
+    }
+    if (!RANGE_REGEX.test(settings.fragment.interval)) {
+      errors.fragmentInterval = 'Fragment interval must be a number or min-max range (e.g., 10-20).';
+    }
+  }
+
+  if (settings.camouflage.mode === 'reverse-proxy') {
+    try {
+      const url = new URL(settings.camouflage.fallbackUrl);
+      if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+        errors.fallbackUrl = 'Fallback URL must use http:// or https://.';
+      }
+    } catch {
+      errors.fallbackUrl = 'Fallback URL must be a valid URL when Reverse Proxy mode is enabled.';
+    }
+  }
+
+  if (settings.updateIntervalHours < 1 || settings.updateIntervalHours > 168) {
+    errors.updateIntervalHours = 'Update interval must be between 1 and 168 hours.';
+  }
+
+  return errors;
+}

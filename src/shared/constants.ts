@@ -1,0 +1,61 @@
+import type { FingerprintType } from './types';
+
+export const APP_NAME = 'Vasl Panel';
+export const APP_VERSION = '1.0.0';
+export const SETTINGS_SCHEMA_VERSION = 1;
+
+export const KV_KEYS = {
+  SETTINGS: 'vasl:settings',
+  AUTH: 'vasl:auth',
+  RATE_LIMIT_PREFIX: 'vasl:rl:',
+} as const;
+
+export const API_ROUTES = {
+  STATUS: '/api/status',
+  AUTH_SETUP: '/api/auth/setup',
+  AUTH_LOGIN: '/api/auth/login',
+  AUTH_LOGOUT: '/api/auth/logout',
+  AUTH_PASSWORD: '/api/auth/password',
+  SETTINGS: '/api/settings',
+  SETTINGS_RESET: '/api/settings/reset',
+  SETTINGS_EXPORT: '/api/settings/export',
+  SETTINGS_IMPORT: '/api/settings/import',
+  WARP_GENERATE: '/api/warp/generate',
+  TOOLS_CHECK_PROXYIP: '/api/tools/check-proxyip',
+  SUBSCRIPTIONS_INFO: '/api/subscriptions/info',
+  TELEGRAM_WEBHOOK: '/api/telegram/webhook',
+} as const;
+
+export const TLS_PORTS = [443, 8443, 2053, 2083, 2087, 2096] as const;
+export const NON_TLS_PORTS = [80, 8080, 8880, 2052, 2082, 2086, 2095] as const;
+
+export const FINGERPRINTS: FingerprintType[] = [
+  'chrome',
+  'firefox',
+  'safari',
+  'ios',
+  'android',
+  'edge',
+  'randomized',
+];
+
+export const DEFAULT_WARP_ENDPOINTS = [
+  '162.159.192.1:2408',
+  '162.159.193.10:2408',
+  '162.159.195.1:2408',
+  '188.114.96.3:2408',
+  '188.114.97.3:2408',
+  '[2606:4700:d0::a29f:c001]:2408',
+];
+
+export const DEFAULT_WARP_PEER_PUBLIC_KEY =
+  'bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=';
+
+export const DEFAULT_DOH_UPSTREAM = 'https://cloudflare-dns.com/dns-query';
+
+export const DEFAULT_NAT64_PREFIX = '2602:fc59:b0:64::';
+
+export const SESSION_COOKIE_NAME = 'vasl_session';
+export const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
+export const RATE_LIMIT_MAX_ATTEMPTS = 8;
+export const RATE_LIMIT_WINDOW_SECONDS = 300; // 5 minutes

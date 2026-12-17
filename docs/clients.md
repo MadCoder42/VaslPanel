@@ -1,0 +1,134 @@
+# Client Setup Guide
+
+Vasl Panel generates ready-to-import subscriptions and WARP/AmneziaWG profiles for every major desktop and mobile proxy client.
+
+> **Finding your links:** Log into your Vasl Panel dashboard (`https://<your-domain>/<PANEL_PATH>`), open the **Subscriptions** tab, and copy the relevant URL or scan its QR code directly from your device.
+
+---
+
+## Quick Format Reference
+
+| Client App | Platform | Recommended Subscription URL | Notes |
+| --- | --- | --- | --- |
+| **v2rayNG** | Android | `auto`, `normal`, `fragment`, or `warpXray` | Supports Fragment, Noise, Mux, and Xray JSON subscriptions. |
+| **v2rayN** | Windows / Linux / macOS | `auto`, `normal`, `xray`, `fragment`, or `warpXray` | Switch core to Xray-core or Sing-box inside v2rayN. |
+| **Hiddify** | Android / iOS / Windows / macOS / Linux | `auto`, `singbox`, or `warpSingbox` | Auto-detects Sing-box / Clash / Fragment features via User-Agent. |
+| **Sing-box (SFA / SFI / SFM)** | Android / iOS / macOS | `singbox` or `warpSingbox` | Full JSON profile with DNS, routing rules, FakeDNS, and WARP. |
+| **Clash Verge Rev / FlClash / Mihomo** | Windows / macOS / Linux / Android | `clash` or `warpClash` | Mihomo (Clash Meta) YAML with rule providers and WireGuard/WARP support. |
+| **Streisand** | iOS / macOS | `auto`, `normal`, `fragment`, or `warpXray` | Native iOS client with Xray Fragment & Noise support. |
+| **Shadowrocket** | iOS | `auto` or `normal` | Base64 VLESS/Trojan URI subscription; supports auto-update headers. |
+| **AmneziaVPN / AmneziaWG** | Android / iOS / Windows / macOS / Linux | `warpAmnezia` | WARP Pro `.conf` with AmneziaWG obfuscation (`Jc`, `Jmin`, `Jmax`, `S1`, `S2`, `H1–H4`). |
+| **WireGuard (Official)** | Android / iOS / Windows / macOS / Linux | `warpWireguard` | Standard WireGuard `.conf` profile (without AmneziaWG junk headers). |
+
+---
+
+## 1. v2rayNG (Android)
+
+1. Open **v2rayNG** → tap the menu (`☰`) → **Subscription group setting**.
+2. Tap **`+`** to add a new subscription.
+3. Give it a remark (e.g., `Vasl Panel`) and paste your **`auto`**, **`normal`**, or **`fragment`** subscription URL.
+4. Return to the main screen, tap the top-right **`⋮`** menu → **Update subscription**.
+5. Select a node (or run **Real delay all configuration** to pick the fastest Clean IP) and tap the **Connect (V)** button.
+
+> **Tip for Fragment / Anti-DPI:** If normal TLS handshakes are throttled on your ISP, import the **`fragment`** subscription URL (or enable Fragment in Vasl Panel → Anti-DPI). Make sure you are running v2rayNG v1.8.19+ with Xray-core 1.8.8+.
+
+---
+
+## 2. v2rayN (Windows / macOS / Linux)
+
+1. Open **v2rayN** → go to **Subscription group** → **Subscription group settings**.
+2. Click **Add**, enter a remark, and paste your **`normal`**, **`xray`**, **`fragment`**, or **`warpXray`** URL.
+3. Click **Confirm**, then press **Update subscription (with proxy / without proxy)** from the top menu.
+4. Press `Ctrl+A` → `Ctrl+R` to test real ping across all generated Clean IP + port combinations.
+5. Select the lowest-latency server, press `Enter`, and enable **System Proxy** or **Tun Mode** at the bottom bar.
+
+---
+
+## 3. Hiddify (All Platforms)
+
+1. Open **Hiddify** and click **`+ New Profile`**.
+2. Choose **Add from Clipboard** (after copying your **`auto`** or **`singbox`** subscription URL) or **Scan QR Code** from the Vasl Panel dashboard.
+3. Hiddify reads Vasl Panel's `profile-title` and `profile-update-interval` headers automatically.
+4. Tap the large **Connect** button.
+5. For WARP-only tunneling in Hiddify, add the **`warpSingbox`** URL as a separate profile.
+
+---
+
+## 4. Sing-box (SFA / SFI / SFM)
+
+1. Open the official **sing-box** app on Android (SFA), iOS (SFI), or macOS (SFM).
+2. Go to **Profiles** → **New Profile** → select **Type: Remote**.
+3. Enter a name (e.g., `Vasl Sing-box`) and paste your **`singbox`** URL (or **`warpSingbox`** for WARP / WoW).
+4. Enable **Auto Update** (defaults to matching your panel's `updateIntervalHours`, e.g., 12 hours).
+5. Tap **Create**, return to the **Dashboard** tab, select the profile, and toggle **Enable**.
+
+---
+
+## 5. Clash Verge Rev / FlClash (Mihomo / Clash Meta)
+
+1. Open **Clash Verge Rev** (Desktop) or **FlClash** (Mobile/Desktop).
+2. Navigate to **Profiles**.
+3. Paste your **`clash`** URL (or **`warpClash`** for WireGuard/WARP nodes) into the remote profile input box and click **Import**.
+4. Select the newly imported profile so it becomes active.
+5. Go to **Proxies**, choose **Auto / URL-Test** (or manually select a Clean IP node), and turn on **System Proxy** or **TUN Mode**.
+
+> **Note:** Use a Mihomo / Clash Meta–based client (Clash Verge Rev, FlClash, Clash Nyanpasu). Legacy Clash Original does not support VLESS, uTLS fingerprints, or WireGuard outbounds.
+
+---
+
+## 6. Streisand (iOS / macOS)
+
+1. Open **Streisand** and tap **`+`** in the top-right corner.
+2. Select **Import from Clipboard** (using your **`auto`**, **`normal`**, **`fragment`**, or **`warpXray`** URL) or **Scan QR Code**.
+3. Open the newly created subscription group to view all VLESS/Trojan nodes and latency stats.
+4. For Fragment profiles, verify **Settings → Xray Core** is selected.
+5. Tap the main toggle button to connect and allow the iOS VPN configuration prompt.
+
+---
+
+## 7. Shadowrocket (iOS)
+
+1. Open **Shadowrocket** and tap **`+`** (top right).
+2. Change **Type** to **Subscribe**.
+3. Paste your **`auto`** or **`normal`** subscription URL into the **URL** field and give it a remark.
+4. Tap **Save**. Shadowrocket downloads the Base64 node list automatically.
+5. Enable **Connectivity Test** (`Settings → Delay Test Method → CONNECT`) to benchmark your Clean IPs, pick the best node, and toggle the VPN switch on.
+
+---
+
+## 8. AmneziaVPN & AmneziaWG (WARP Pro)
+
+Vasl Panel generates full **AmneziaWG (WARP Pro)** configurations containing junk packet and magic header parameters (`Jc`, `Jmin`, `Jmax`, `S1`, `S2`, `H1`, `H2`, `H3`, `H4`) to bypass WireGuard DPI blocking.
+
+1. In Vasl Panel → **WARP** tab, make sure you have generated a **Primary Account** and enabled **WARP Pro**.
+2. Open the **Subscriptions** tab and download/copy the **`warpAmnezia`** configuration (`.conf` file or QR code).
+3. In **AmneziaWG** (or **AmneziaVPN**):
+   - Tap **`+`** → **Create from file or archive** (import the downloaded `.conf`) or **Create from QR code**.
+4. Toggle the tunnel **ON**.
+
+> If a specific WARP endpoint (`162.159.192.1:2408`, etc.) is blocked on your network, update the **WARP Endpoints** list in the Vasl Panel dashboard and re-export the profile.
+
+---
+
+## 9. Official WireGuard App
+
+1. In Vasl Panel → **WARP** tab, generate a **Primary Account**.
+2. In the **Subscriptions** tab, download or scan the QR code for **`warpWireguard`**.
+3. Open the official **WireGuard** app → click **`+` / Add Tunnel** → **Import tunnel(s) from file** (or **Scan QR code**).
+4. Click **Activate** to connect.
+
+> Standard WireGuard profiles omit AmneziaWG-only fields (`Jc`/`Jmin`/`Jmax`/`S1`/`S2`/`H1–H4`) so they remain 100% compatible with the official WireGuard client.
+
+---
+
+## 10. Using Your Private DoH Endpoint
+
+In addition to proxy tunnels, you can configure your browser, OS, or proxy client to use Vasl Panel's built-in **DNS-over-HTTPS** server:
+
+```text
+https://<your-domain>/dns-query
+```
+
+- **Chrome / Edge / Brave / Firefox**: Settings → Security / Privacy → Use Secure DNS → Custom → enter `https://<your-domain>/dns-query`.
+- **Android / iOS / Intra / Nebulo**: Configure custom DoH provider pointing to `https://<your-domain>/dns-query`.
+- **Proxy Clients**: Set `dns.remoteDns` in Vasl Panel to `https://<your-domain>/dns-query` so all remote DNS queries stay encrypted through your own Cloudflare Worker.

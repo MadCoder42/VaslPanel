@@ -1,0 +1,41 @@
+{
+  "name": "vasl-panel",
+  "version": "1.0.0",
+  "description": "Vasl Panel — Serverless Cloudflare Workers & Pages Proxy Panel for VLESS, Trojan, and WARP / WARP Pro",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev:ui": "vite --config web/vite.config.ts",
+    "build:ui:pages": "vite build --config web/vite.config.ts",
+    "build:ui:worker": "node -e \"process.env.BUILD_SINGLEFILE='1'; import('vite').then(v => v.build({ configFile: 'web/vite.config.ts' }))\"",
+    "build": "node scripts/build.mjs",
+    "build:worker": "node scripts/build.mjs --target=worker",
+    "build:pages": "node scripts/build.mjs --target=pages",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p web/tsconfig.json",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "lucide-preact": "^0.469.0",
+    "preact": "^10.25.4",
+    "qrcode-generator": "^1.4.4"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250129.0",
+    "@preact/preset-vite": "^2.9.3",
+    "@testing-library/preact": "^3.2.4",
+    "@types/js-yaml": "^4.0.9",
+    "@types/node": "^22.10.10",
+    "autoprefixer": "^10.4.20",
+    "esbuild": "^0.24.2",
+    "javascript-obfuscator": "^4.1.1",
+    "js-yaml": "^4.1.0",
+    "jsdom": "^25.0.1",
+    "postcss": "^8.4.49",
+    "tailwindcss": "^3.4.17",
+    "typescript": "^5.7.3",
+    "vite": "^6.0.11",
+    "vite-plugin-singlefile": "^2.0.3",
+    "vitest": "^3.0.4"
+  }
+}
