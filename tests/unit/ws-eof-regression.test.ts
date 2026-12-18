@@ -7,6 +7,7 @@ import { getSettings } from '../../src/kv/store';
 import { attachTrojanWebSocketSession, sha224Hex } from '../../src/protocols/trojan';
 import { attachVlessWebSocketSession, decodeEarlyDataHeader } from '../../src/protocols/vless';
 import { createDefaultSettings } from '../../src/shared/defaults';
+import worker from '../../src/worker';
 import { connect, createMockSocket } from '../fixtures/cloudflare-sockets-mock';
 import { MockKVNamespace } from '../fixtures/mock-kv';
 
@@ -302,5 +303,81 @@ describe('WebSocket EOF Regression Tests', () => {
     expect(connect.mock.calls[0][0]).toEqual({ hostname: '149.154.167.51', port: 443 });
     expect(fakeWs.sent.length).toBe(1);
     expect(new TextDecoder().decode(fakeWs.sent[0].subarray(2))).toBe('TELEGRAM_FAST');
+  });
+
+  it('defaults wsPath to /api/v1/sync with random suffix, supports relay= override, and rejects legacy proxy paths', async () => {
+    const settings = createDefaultSettings();
+    expect(settings.wsPath).toBe('/api/v1/sync');
+
+    const uris = generateNormalUris(settings, 'edge.example.com');
+    expect(uris.length).toBeGreaterThan(0);
+    for (const uri of uris) {
+      const wsPath = new URL(uri).searchParams.get('path') ?? '';
+      expect(wsPath).toMatch(/^\/api\/v1\/sync\/s[a-z0-9]{6}\?ed=2048$/);
+    }
+
+    const kv = new MockKVNamespace();
+    await kv.put('vasl:settings', JSON.stringify(settings));
+    const env = { PANEL_KV: kv as unknown as KVNamespace };
+    const ctx = {
+      waitUntil: vi.fn(),
+      passThroughOnException: vi.fn(),
+      props: {},
+    } as unknown as ExecutionContext;
+
+    const wsPairCalls: number[] = [];
+    const origWsPair = (globalThis as Record<string, unknown>).WebSocketPair;
+    (globalThis as Record<string, unknown>).WebSocketPair = class MockWebSocketPair {
+      0: WebSocket;
+      1: WebSocket;
+      constructor() {
+        wsPairCalls.push(1);
+        const server = createFakeServerWebSocket();
+        (server.ws as unknown as { accept: () => void }).accept = vi.fn();
+        this[0] = {} as WebSocket;
+        this[1] = server.ws;
+      }
+    };
+
+    try {
+      // Legacy hardcoded proxy paths must NOT trigger WebSocket upgrades
+      for (const legacyPath of ['/vless', '/trojan', '/vl', '/vl/test', '/tr', '/tr/test']) {
+        const res = await worker.fetch(
+          new Request(`https://edge.example.com${legacyPath}`, {
+            headers: { Upgrade: 'websocket' },
+          }),
+          env,
+          ctx,
+        );
+        expect(res.status).not.toBe(101);
+      }
+      expect(wsPairCalls.length).toBe(0);
+
+      // Neutral /api/v1/sync/<random> with ?relay= and /relay= must enter WS upgrade
+      for (const stealthPath of [
+        '/api/v1/sync/s4k9x2?relay=198.51.100.20:443',
+        '/api/v1/sync/s4k9x2/relay=198.51.100.21:443',
+      ]) {
+        const beforeCount = wsPairCalls.length;
+        try {
+          await worker.fetch(
+            new Request(`https://edge.example.com${stealthPath}`, {
+              headers: { Upgrade: 'websocket' },
+            }),
+            env,
+            ctx,
+          );
+        } catch {
+          // Node undici rejects Response status 101; reaching WebSocketPair proves routing matched
+        }
+        expect(wsPairCalls.length).toBe(beforeCount + 1);
+      }
+    } finally {
+      if (origWsPair === undefined) {
+        delete (globalThis as Record<string, unknown>).WebSocketPair;
+      } else {
+        (globalThis as Record<string, unknown>).WebSocketPair = origWsPair;
+      }
+    }
   });
 });

@@ -199,4 +199,133 @@ describe('Xray JSON core generators', () => {
     const finalRule = cfg.routing.rules[cfg.routing.rules.length - 1];
     expect(finalRule.outboundTag).toBe('warp-wow');
   });
+
+  it('applies Anti-Sanction in direct-dns mode (DNS server with skipFallback + direct rule) across Xray, Fragment, and Xray WARP', () => {
+    const settings = createDefaultSettings();
+    settings.cleanIPs = ['104.16.132.229'];
+    settings.tlsPorts = [443];
+    settings.antiSanction = {
+      enabled: true,
+      mode: 'direct-dns',
+      dns: 'https://free.shecan.ir/dns-query',
+      useBuiltInDomains: true,
+      customDomains: ['Custom.Sanctioned.IO', 'docker.io'],
+    };
+
+    const configs = generateXrayConfigs(settings, 'edge.example.com', {
+      forceFragment: true,
+    }) as Record<string, any>[];
+    const cfg = configs[0];
+
+    const servers: any[] = cfg.dns.servers;
+    const antiSanctionDnsIdx = servers.findIndex(
+      (s) => typeof s === 'object' && s.address === 'https://free.shecan.ir/dns-query',
+    );
+    const localDnsIdx = servers.findIndex(
+      (s) =>
+        s === settings.dns.localDns ||
+        (typeof s === 'object' && s.address === settings.dns.localDns),
+    );
+    expect(antiSanctionDnsIdx).toBeGreaterThan(-1);
+    expect(localDnsIdx).toBeGreaterThan(antiSanctionDnsIdx);
+    expect(servers[antiSanctionDnsIdx]).toMatchObject({
+      address: 'https://free.shecan.ir/dns-query',
+      skipFallback: true,
+    });
+    expect(servers[antiSanctionDnsIdx].domains).toContain('domain:docker.io');
+    expect(servers[antiSanctionDnsIdx].domains).toContain('domain:custom.sanctioned.io');
+
+    const rules: any[] = cfg.routing.rules;
+    const sanctionRuleIdx = rules.findIndex(
+      (r) =>
+        Array.isArray(r.domain) &&
+        r.domain.includes('domain:docker.io') &&
+        r.domain.includes('domain:custom.sanctioned.io') &&
+        r.outboundTag === 'direct',
+    );
+    const iranBypassIdx = rules.findIndex(
+      (r) => Array.isArray(r.domain) && r.domain.includes('domain:ir') && r.outboundTag === 'direct',
+    );
+    expect(sanctionRuleIdx).toBeGreaterThan(-1);
+    expect(sanctionRuleIdx).toBeLessThan(iranBypassIdx);
+
+    // Verify Xray WARP also receives Anti-Sanction DNS + direct routing rule
+    settings.warp.primaryAccount = createMockWarpAccount();
+    const warpCfg = generateXrayWarpConfigs(settings) as Record<string, any>;
+    expect(
+      warpCfg.dns.servers.some(
+        (s: any) =>
+          typeof s === 'object' &&
+          s.address === 'https://free.shecan.ir/dns-query' &&
+          s.skipFallback === true &&
+          s.domains.includes('domain:docker.io'),
+      ),
+    ).toBe(true);
+    expect(
+      warpCfg.routing.rules.some(
+        (r: any) =>
+          Array.isArray(r.domain) &&
+          r.domain.includes('domain:docker.io') &&
+          r.outboundTag === 'direct',
+      ),
+    ).toBe(true);
+  });
+
+  it('applies Anti-Sanction in proxy mode (routes sanctioned domains to proxy / balancer without Anti-Sanction DNS)', () => {
+    const settings = createDefaultSettings();
+    settings.cleanIPs = ['104.16.132.229'];
+    settings.tlsPorts = [443];
+    settings.antiSanction = {
+      enabled: true,
+      mode: 'proxy',
+      dns: '178.22.122.100',
+      useBuiltInDomains: false,
+      customDomains: ['docker.io', 'gitlab.com'],
+    };
+
+    const configs = generateXrayConfigs(settings, 'edge.example.com') as Record<string, any>[];
+    const singleCfg = configs[0];
+    const bestPingCfg = configs[configs.length - 1];
+
+    // No Anti-Sanction DNS entry in proxy mode
+    expect(
+      singleCfg.dns.servers.some(
+        (s: any) => typeof s === 'object' && s.address === '178.22.122.100',
+      ),
+    ).toBe(false);
+
+    // Single node routes sanctioned domains to outboundTag: 'proxy'
+    expect(
+      singleCfg.routing.rules.some(
+        (r: any) =>
+          Array.isArray(r.domain) &&
+          r.domain.includes('domain:docker.io') &&
+          r.domain.includes('domain:gitlab.com') &&
+          r.outboundTag === 'proxy',
+      ),
+    ).toBe(true);
+
+    // Best Ping config routes sanctioned domains to balancerTag: 'best-ping'
+    expect(
+      bestPingCfg.routing.rules.some(
+        (r: any) =>
+          Array.isArray(r.domain) &&
+          r.domain.includes('domain:docker.io') &&
+          r.balancerTag === 'best-ping',
+      ),
+    ).toBe(true);
+
+    // Xray WARP routes sanctioned domains to active WARP balancer/outbound
+    settings.warp.primaryAccount = createMockWarpAccount();
+    settings.warp.endpoints = ['162.159.192.1:2408', '188.114.96.3:2408'];
+    const warpCfg = generateXrayWarpConfigs(settings) as Record<string, any>;
+    expect(
+      warpCfg.routing.rules.some(
+        (r: any) =>
+          Array.isArray(r.domain) &&
+          r.domain.includes('domain:docker.io') &&
+          r.balancerTag === 'warp-best',
+      ),
+    ).toBe(true);
+  });
 });

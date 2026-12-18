@@ -252,6 +252,28 @@ export const en = {
   routeFakeDnsDesc: 'Speeds up DNS resolution in Sing-box / Clash TUN mode.',
   routeDohUpstream: 'Private DoH Upstream Resolver',
   routeDohEndpointLabel: 'Your Private DoH Endpoint (/dns-query)',
+  routeAntiSanctionCard: 'Anti-Sanction (Geo-Unblock)',
+  routeAntiSanctionCardDesc:
+    'Access sanctioned services (Docker, GitLab, Nvidia, AI & gaming) across Xray, Sing-box, Clash, and WARP with zero geosite errors.',
+  routeAntiSanctionEnable: 'Enable Anti-Sanction',
+  routeAntiSanctionEnableDesc:
+    'Resolve sanctioned domains directly via an Anti-Sanction DNS or force them through your proxy.',
+  routeAntiSanctionMode: 'Anti-Sanction Routing Mode',
+  routeAntiSanctionModeHint:
+    'Direct DNS delivers full domestic speed and low ping; Proxy routes sanctioned domains through your tunnel.',
+  routeAntiSanctionModeDirectDns: 'Direct + Anti-Sanction DNS (BPB Default — Full Speed)',
+  routeAntiSanctionModeProxy: 'Force Through Proxy (VLESS / Trojan / WARP)',
+  routeAntiSanctionPresets: 'Quick DNS Presets',
+  routeAntiSanctionDns: 'Anti-Sanction DNS Server',
+  routeAntiSanctionDnsHint:
+    'Supports DoH (https://...), DoT (tls://...), IPv4/IPv6, or tcp:// / udp:// endpoints.',
+  routeAntiSanctionBuiltIn: 'Include Built-in Sanctioned Domains',
+  routeAntiSanctionBuiltInDesc:
+    'Curated list of developer, AI, cloud, GPU, and gaming domains (no geosite.dat required).',
+  routeAntiSanctionDomainsBadge: 'domains',
+  routeAntiSanctionCustomDomains: 'Custom Sanctioned Domains',
+  routeAntiSanctionCustomDomainsHint:
+    'One domain per line or comma-separated (e.g., example.com). Matches the domain and all subdomains.',
 
   // Subscriptions Page
   subTitle: 'Subscriptions Hub',

@@ -17,6 +17,7 @@ export type CamouflageMode = 'template' | 'reverse-proxy';
 export type CamouflageTemplate = 'blog' | 'maintenance' | 'nginx';
 export type SubscriptionCore = 'normal' | 'xray' | 'singbox' | 'clash' | 'fragment' | 'warp';
 export type WarpOutputCore = 'xray' | 'singbox' | 'clash' | 'wg' | 'amnezia';
+export type AntiSanctionMode = 'direct-dns' | 'proxy';
 
 export interface Env {
   PANEL_KV?: KVNamespace;
@@ -113,6 +114,14 @@ export interface DnsConfig {
   dohUpstream: string;
 }
 
+export interface AntiSanctionConfig {
+  enabled: boolean;
+  mode: AntiSanctionMode;
+  dns: string;
+  useBuiltInDomains: boolean;
+  customDomains: string[];
+}
+
 export interface CamouflageConfig {
   mode: CamouflageMode;
   templateName: CamouflageTemplate;
@@ -160,6 +169,7 @@ export interface PanelSettings {
   // Routing & DNS
   routing: RoutingConfig;
   dns: DnsConfig;
+  antiSanction: AntiSanctionConfig;
   // Camouflage & Profile Metadata
   camouflage: CamouflageConfig;
   profileTitle: string;

@@ -28,6 +28,15 @@ export default defineConfig({
     sourcemap: false,
     cssCodeSplit: !isSingleFile,
     assetsInlineLimit: isSingleFile ? 100_000_000 : 4096,
+    rollupOptions: isSingleFile
+      ? undefined
+      : {
+          output: {
+            entryFileNames: 'assets/[hash].js',
+            chunkFileNames: 'assets/[hash].js',
+            assetFileNames: 'assets/[hash].[ext]',
+          },
+        },
   },
   server: {
     port: 5173,

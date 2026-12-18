@@ -62,7 +62,7 @@ describe('Subscription Router & User-Agent Auto-Detection Integration', () => {
     const clashRes = await fetchSub('/my-secret-sub', 'ClashMeta/1.18.0 Mihomo');
     expect(clashRes.status).toBe(200);
     expect(clashRes.headers.get('content-type')).toContain('text/yaml');
-    assertStandardSubscriptionHeaders(clashRes, 'vasl-clash.yaml');
+    assertStandardSubscriptionHeaders(clashRes, 'profile.yaml');
     const clashDoc = yaml.load(await clashRes.text()) as Record<string, any>;
     expect(Array.isArray(clashDoc.proxies)).toBe(true);
     expect(Array.isArray(clashDoc['proxy-groups'])).toBe(true);
@@ -71,7 +71,7 @@ describe('Subscription Router & User-Agent Auto-Detection Integration', () => {
     const sbRes = await fetchSub('/my-secret-sub', 'HiddifyNext/2.0.5 (sing-box)');
     expect(sbRes.status).toBe(200);
     expect(sbRes.headers.get('content-type')).toContain('application/json');
-    assertStandardSubscriptionHeaders(sbRes, 'vasl-singbox.json');
+    assertStandardSubscriptionHeaders(sbRes, 'config.json');
     const sbJson = (await sbRes.json()) as Record<string, any>;
     expect(sbJson.outbounds.some((o: any) => o.type === 'selector')).toBe(true);
 
@@ -79,7 +79,7 @@ describe('Subscription Router & User-Agent Auto-Detection Integration', () => {
     const normalRes = await fetchSub('/my-secret-sub', 'v2rayNG/1.8.23');
     expect(normalRes.status).toBe(200);
     expect(normalRes.headers.get('content-type')).toContain('text/plain');
-    assertStandardSubscriptionHeaders(normalRes, 'vasl-normal.txt');
+    assertStandardSubscriptionHeaders(normalRes, 'profile.txt');
     const decoded = new TextDecoder().decode(base64ToBytes(await normalRes.text()));
     expect(decoded).toContain('vless://');
     expect(decoded).toContain('trojan://');
@@ -88,7 +88,7 @@ describe('Subscription Router & User-Agent Auto-Detection Integration', () => {
   it('serves explicit core endpoints (/normal, /xray, /fragment, /singbox, /clash) and 404 for unknown', async () => {
     const xrayRes = await fetchSub('/my-secret-sub/xray');
     expect(xrayRes.status).toBe(200);
-    assertStandardSubscriptionHeaders(xrayRes, 'vasl-xray.json');
+    assertStandardSubscriptionHeaders(xrayRes, 'config.json');
     const xrayJson = (await xrayRes.json()) as Record<string, any>[];
     expect(Array.isArray(xrayJson)).toBe(true);
     expect(xrayJson.length).toBeGreaterThan(1);
@@ -98,7 +98,7 @@ describe('Subscription Router & User-Agent Auto-Detection Integration', () => {
 
     const fragRes = await fetchSub('/my-secret-sub/fragment');
     expect(fragRes.status).toBe(200);
-    assertStandardSubscriptionHeaders(fragRes, 'vasl-fragment.json');
+    assertStandardSubscriptionHeaders(fragRes, 'config.json');
     const fragJson = (await fragRes.json()) as Record<string, any>[];
     expect(Array.isArray(fragJson)).toBe(true);
     expect(fragJson.length).toBeGreaterThan(1);
@@ -107,15 +107,15 @@ describe('Subscription Router & User-Agent Auto-Detection Integration', () => {
 
     const sbRes = await fetchSub('/my-secret-sub/singbox');
     expect(sbRes.status).toBe(200);
-    assertStandardSubscriptionHeaders(sbRes, 'vasl-singbox.json');
+    assertStandardSubscriptionHeaders(sbRes, 'config.json');
 
     const clashRes = await fetchSub('/my-secret-sub/clash');
     expect(clashRes.status).toBe(200);
-    assertStandardSubscriptionHeaders(clashRes, 'vasl-clash.yaml');
+    assertStandardSubscriptionHeaders(clashRes, 'profile.yaml');
 
     const normRes = await fetchSub('/my-secret-sub/normal');
     expect(normRes.status).toBe(200);
-    assertStandardSubscriptionHeaders(normRes, 'vasl-normal.txt');
+    assertStandardSubscriptionHeaders(normRes, 'profile.txt');
 
     const unknownRes = await fetchSub('/my-secret-sub/nonexistent');
     expect(unknownRes.status).toBe(404);
@@ -124,31 +124,31 @@ describe('Subscription Router & User-Agent Auto-Detection Integration', () => {
   it('serves WARP endpoints for all 5 cores (wg, amnezia, xray, singbox, clash) and returns 400 if WARP unconfigured', async () => {
     const wgRes = await fetchSub('/my-secret-sub/warp?core=wg');
     expect(wgRes.status).toBe(200);
-    assertStandardSubscriptionHeaders(wgRes, 'vasl-wireguard.conf');
+    assertStandardSubscriptionHeaders(wgRes, 'tunnel.conf');
     const wgText = await wgRes.text();
     expect(wgText).toContain('[Interface]');
     expect(wgText).not.toContain('Jc =');
 
     const amneziaRes = await fetchSub('/my-secret-sub/warp?core=amnezia');
     expect(amneziaRes.status).toBe(200);
-    assertStandardSubscriptionHeaders(amneziaRes, 'vasl-amneziawg.conf');
+    assertStandardSubscriptionHeaders(amneziaRes, 'tunnel.conf');
     const amneziaText = await amneziaRes.text();
     expect(amneziaText).toContain('Jc = 4');
     expect(amneziaText).toContain('H4 = 4');
 
     const warpXrayRes = await fetchSub('/my-secret-sub/warp?core=xray');
     expect(warpXrayRes.status).toBe(200);
-    assertStandardSubscriptionHeaders(warpXrayRes, 'vasl-warp-xray.json');
+    assertStandardSubscriptionHeaders(warpXrayRes, 'config.json');
     const warpXrayJson = (await warpXrayRes.json()) as Record<string, any>;
     expect(warpXrayJson.outbounds.some((o: any) => o.tag === 'warp-wow')).toBe(true);
 
     const warpSbRes = await fetchSub('/my-secret-sub/warp?core=singbox');
     expect(warpSbRes.status).toBe(200);
-    assertStandardSubscriptionHeaders(warpSbRes, 'vasl-warp-singbox.json');
+    assertStandardSubscriptionHeaders(warpSbRes, 'config.json');
 
     const warpClashRes = await fetchSub('/my-secret-sub/warp?core=clash');
     expect(warpClashRes.status).toBe(200);
-    assertStandardSubscriptionHeaders(warpClashRes, 'vasl-warp-clash.yaml');
+    assertStandardSubscriptionHeaders(warpClashRes, 'profile.yaml');
     const warpClashDoc = yaml.load(await warpClashRes.text()) as Record<string, any>;
     expect(warpClashDoc.proxies[0].type).toBe('wireguard');
 

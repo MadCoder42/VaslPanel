@@ -28,17 +28,17 @@ function normalizePath(pathname: string): string {
   return pathname.replace(/\/+$/, '') || '/';
 }
 
-function extractProxyIpFromPath(url: URL): { cleanPath: string; dynamicProxyIp?: string } {
+function extractRelayFromPath(url: URL): { cleanPath: string; dynamicProxyIp?: string } {
   let cleanPath = url.pathname;
-  let dynamicProxyIp = url.searchParams.get('proxyip')?.trim() || undefined;
+  let dynamicProxyIp = url.searchParams.get('relay')?.trim() || undefined;
 
-  const match = cleanPath.match(/^(.*?)\/proxyip=([^/]+)\/?$/i);
+  const match = cleanPath.match(/^(.*?)\/relay=([^/]+)\/?$/i);
   if (match) {
     cleanPath = match[1] || '/';
     try {
-      dynamicProxyIp = decodeURIComponent(match[2]).trim();
+      dynamicProxyIp = decodeURIComponent(match[2]).trim() || undefined;
     } catch {
-      dynamicProxyIp = match[2].trim();
+      dynamicProxyIp = match[2].trim() || undefined;
     }
   }
 
@@ -128,26 +128,10 @@ function handleWebSocketUpgrade(
   url: URL,
   settings: PanelSettings,
 ): Response {
-  const { cleanPath, dynamicProxyIp } = extractProxyIpFromPath(url);
+  const { cleanPath, dynamicProxyIp } = extractRelayFromPath(url);
   const configuredWsPath = normalizePath(
     settings.wsPath.startsWith('/') ? settings.wsPath : `/${settings.wsPath}`,
   );
-
-  // Support BPB-style /tr/* and /trojan paths
-  if (cleanPath === '/trojan' || cleanPath === '/tr' || cleanPath.startsWith('/tr/')) {
-    if (!settings.trojanEnabled) {
-      return new Response('Trojan is disabled.', { status: 403 });
-    }
-    return handleTrojanWebSocket(request, settings, dynamicProxyIp);
-  }
-
-  // Support BPB-style /vl/* and /vless paths
-  if (cleanPath === '/vless' || cleanPath === '/vl' || cleanPath.startsWith('/vl/')) {
-    if (!settings.vlessEnabled) {
-      return new Response('VLESS is disabled.', { status: 403 });
-    }
-    return handleVlessWebSocket(request, settings, dynamicProxyIp);
-  }
 
   if (cleanPath === configuredWsPath || cleanPath.startsWith(`${configuredWsPath}/`)) {
     if (settings.vlessEnabled && settings.trojanEnabled) {
@@ -174,7 +158,7 @@ export async function handleRequest(
   const pathname = normalizePath(url.pathname);
   const settings = await getSettings(env);
 
-  // 1. WebSocket proxy upgrade (VLESS / Trojan + optional /proxyip=...)
+  // 1. WebSocket upgrade (configured wsPath + optional relay= override)
   if (request.headers.get('upgrade')?.toLowerCase() === 'websocket') {
     return handleWebSocketUpgrade(request, url, settings);
   }

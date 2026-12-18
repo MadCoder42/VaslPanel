@@ -112,7 +112,7 @@ export function handleSubscriptionRequest(
         headers: buildSubscriptionHeaders(
           settings,
           'text/plain; charset=utf-8',
-          'vasl-normal.txt',
+          'profile.txt',
         ),
       });
     }
@@ -128,7 +128,7 @@ export function handleSubscriptionRequest(
         headers: buildSubscriptionHeaders(
           settings,
           'application/json; charset=utf-8',
-          'vasl-xray.json',
+          'config.json',
         ),
       });
     }
@@ -144,7 +144,7 @@ export function handleSubscriptionRequest(
         headers: buildSubscriptionHeaders(
           settings,
           'application/json; charset=utf-8',
-          'vasl-fragment.json',
+          'config.json',
         ),
       });
     }
@@ -156,7 +156,7 @@ export function handleSubscriptionRequest(
         headers: buildSubscriptionHeaders(
           settings,
           'application/json; charset=utf-8',
-          'vasl-singbox.json',
+          'config.json',
         ),
       });
     }
@@ -168,7 +168,7 @@ export function handleSubscriptionRequest(
         headers: buildSubscriptionHeaders(
           settings,
           'text/yaml; charset=utf-8',
-          'vasl-clash.yaml',
+          'profile.yaml',
         ),
       });
     }
@@ -190,7 +190,7 @@ export function handleSubscriptionRequest(
         headers: buildSubscriptionHeaders(
           settings,
           'application/json; charset=utf-8',
-          'vasl-warp-xray.json',
+          'config.json',
         ),
       });
     }
@@ -202,7 +202,7 @@ export function handleSubscriptionRequest(
         headers: buildSubscriptionHeaders(
           settings,
           'application/json; charset=utf-8',
-          'vasl-warp-singbox.json',
+          'config.json',
         ),
       });
     }
@@ -214,7 +214,7 @@ export function handleSubscriptionRequest(
         headers: buildSubscriptionHeaders(
           settings,
           'text/yaml; charset=utf-8',
-          'vasl-warp-clash.yaml',
+          'profile.yaml',
         ),
       });
     }
@@ -225,7 +225,7 @@ export function handleSubscriptionRequest(
       headers: buildSubscriptionHeaders(
         settings,
         'text/plain; charset=utf-8',
-        core === 'amnezia' ? 'vasl-amneziawg.conf' : 'vasl-wireguard.conf',
+        'tunnel.conf',
       ),
     });
   } catch (err) {

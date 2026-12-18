@@ -1,4 +1,5 @@
 import { parseHostPort } from '../outbound/dialer';
+import { getEffectiveSanctionDomains } from '../shared/defaults';
 import type { ChainProxyParsed, PanelSettings, WarpAccount } from '../shared/types';
 import { parseChainProxyUri } from './chain-parser';
 import {
@@ -16,6 +17,20 @@ function buildXrayDns(settings: PanelSettings): Record<string, unknown> {
   }
 
   servers.push(settings.dns.remoteDns);
+
+  const sanctionDomains = getEffectiveSanctionDomains(settings);
+  if (
+    settings.antiSanction.enabled &&
+    settings.antiSanction.mode === 'direct-dns' &&
+    sanctionDomains.length > 0 &&
+    settings.antiSanction.dns.trim()
+  ) {
+    servers.push({
+      address: settings.antiSanction.dns.trim(),
+      domains: sanctionDomains.map((d) => `domain:${d}`),
+      skipFallback: true,
+    });
+  }
 
   const bypassDomains: string[] = [];
   if (settings.routing.bypassIran) bypassDomains.push('domain:ir');
@@ -107,6 +122,17 @@ function buildXrayRoutingRules(
   }
   if (r.customProxyIPs.length > 0) {
     rules.push({ type: 'field', ip: r.customProxyIPs, ...proxyTarget });
+  }
+
+  const sanctionDomains = getEffectiveSanctionDomains(settings);
+  if (sanctionDomains.length > 0) {
+    rules.push({
+      type: 'field',
+      domain: sanctionDomains.map((d) => `domain:${d}`),
+      ...(settings.antiSanction.mode === 'direct-dns'
+        ? { outboundTag: 'direct' }
+        : proxyTarget),
+    });
   }
 
   // Only include tags present in standard v2fly geosite.dat so clients never fail routing init

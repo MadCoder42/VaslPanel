@@ -270,6 +270,7 @@ function PanelAppShell() {
         {activeTab === 'routing' && (
           <RoutingDnsPage
             settings={draftSettings}
+            errors={fieldErrors}
             subs={subs}
             onChange={handlePatchSettings}
           />

@@ -108,4 +108,51 @@ describe('Clash / Mihomo YAML core generators', () => {
     const docNoPro = yaml.load(generateClashWarpYaml(settings)) as Record<string, any>;
     expect(docNoPro.proxies[0]['amnezia-wg-option']).toBeUndefined();
   });
+
+  it('applies Anti-Sanction in direct-dns mode (nameserver-policy + DOMAIN-SUFFIX,...,DIRECT) across Clash and Clash WARP', () => {
+    const settings = createDefaultSettings();
+    settings.cleanIPs = ['104.16.132.229'];
+    settings.tlsPorts = [443];
+    settings.antiSanction = {
+      enabled: true,
+      mode: 'direct-dns',
+      dns: 'https://dns.403.online/dns-query',
+      useBuiltInDomains: false,
+      customDomains: ['docker.io', 'gitlab.com'],
+    };
+
+    const doc = yaml.load(generateClashYaml(settings, 'worker.example.com')) as Record<string, any>;
+    expect(doc.dns['nameserver-policy']).toEqual({
+      '+.docker.io': ['https://dns.403.online/dns-query'],
+      '+.gitlab.com': ['https://dns.403.online/dns-query'],
+    });
+    expect(doc.rules).toContain('DOMAIN-SUFFIX,docker.io,DIRECT');
+    expect(doc.rules).toContain('DOMAIN-SUFFIX,gitlab.com,DIRECT');
+
+    // Clash WARP also receives nameserver-policy and DIRECT rules
+    settings.warp.primaryAccount = createMockWarpAccount();
+    const warpDoc = yaml.load(generateClashWarpYaml(settings)) as Record<string, any>;
+    expect(warpDoc.dns['nameserver-policy']['+.docker.io']).toEqual([
+      'https://dns.403.online/dns-query',
+    ]);
+    expect(warpDoc.rules).toContain('DOMAIN-SUFFIX,docker.io,DIRECT');
+  });
+
+  it('applies Anti-Sanction in proxy mode (DOMAIN-SUFFIX,...,Select without nameserver-policy)', () => {
+    const settings = createDefaultSettings();
+    settings.cleanIPs = ['104.16.132.229'];
+    settings.tlsPorts = [443];
+    settings.antiSanction = {
+      enabled: true,
+      mode: 'proxy',
+      dns: 'https://free.shecan.ir/dns-query',
+      useBuiltInDomains: false,
+      customDomains: ['docker.io', 'openai.com'],
+    };
+
+    const doc = yaml.load(generateClashYaml(settings, 'worker.example.com')) as Record<string, any>;
+    expect(doc.dns['nameserver-policy']).toBeUndefined();
+    expect(doc.rules).toContain('DOMAIN-SUFFIX,docker.io,Select');
+    expect(doc.rules).toContain('DOMAIN-SUFFIX,openai.com,Select');
+  });
 });

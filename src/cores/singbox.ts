@@ -1,4 +1,5 @@
 import { parseHostPort } from '../outbound/dialer';
+import { getEffectiveSanctionDomains } from '../shared/defaults';
 import type { ChainProxyParsed, PanelSettings, WarpAccount } from '../shared/types';
 import { parseChainProxyUri } from './chain-parser';
 import {
@@ -68,6 +69,14 @@ function buildSingboxDnsAndRoute(
     routeRules.push({ ip_cidr: r.customProxyIPs, outbound: finalOutbound });
   }
 
+  const sanctionDomains = getEffectiveSanctionDomains(settings);
+  if (sanctionDomains.length > 0) {
+    routeRules.push({
+      domain_suffix: sanctionDomains,
+      outbound: settings.antiSanction.mode === 'direct-dns' ? 'direct' : finalOutbound,
+    });
+  }
+
   const blockSets: string[] = [];
   if (r.blockAds) blockSets.push('geosite-ads');
   if (r.blockMalware) blockSets.push('geosite-malware');
@@ -112,9 +121,26 @@ function buildSingboxDnsAndRoute(
     },
   ];
 
-  const dnsRules: Record<string, unknown>[] = [
-    { outbound: 'any', server: 'local-dns' },
-  ];
+  const dnsRules: Record<string, unknown>[] = [];
+
+  if (
+    settings.antiSanction.enabled &&
+    settings.antiSanction.mode === 'direct-dns' &&
+    sanctionDomains.length > 0 &&
+    settings.antiSanction.dns.trim()
+  ) {
+    dnsServers.push({
+      tag: 'anti-sanction-dns',
+      address: settings.antiSanction.dns.trim(),
+      detour: 'direct',
+    });
+    dnsRules.push({
+      domain_suffix: sanctionDomains,
+      server: 'anti-sanction-dns',
+    });
+  }
+
+  dnsRules.push({ outbound: 'any', server: 'local-dns' });
 
   const directDnsSets = directSets.filter((s) => s.startsWith('geosite-'));
   if (directDnsSets.length > 0) {

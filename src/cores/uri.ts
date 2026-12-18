@@ -63,6 +63,34 @@ export function getWsAlpn(alpn: string[]): string[] {
   return filtered.length > 0 ? filtered : ['http/1.1'];
 }
 
+const SESSION_ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';
+
+export function generateRandomSessionSegment(length = 6): string {
+  let out = 's';
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    const bytes = new Uint8Array(length);
+    crypto.getRandomValues(bytes);
+    for (let i = 0; i < length; i++) {
+      out += SESSION_ALPHABET[bytes[i] % SESSION_ALPHABET.length];
+    }
+    return out;
+  }
+  for (let i = 0; i < length; i++) {
+    out += SESSION_ALPHABET[Math.floor(Math.random() * SESSION_ALPHABET.length)];
+  }
+  return out;
+}
+
+export function appendRandomWsSession(wsPath: string): string {
+  const normalized = wsPath.startsWith('/') ? wsPath : `/${wsPath}`;
+  const qIndex = normalized.indexOf('?');
+  const rawPath = qIndex >= 0 ? normalized.slice(0, qIndex) : normalized;
+  const query = qIndex >= 0 ? normalized.slice(qIndex) : '';
+  const cleanBase = rawPath.replace(/\/+$/, '');
+  const segment = generateRandomSessionSegment(6);
+  return `${cleanBase}/${segment}${query}`;
+}
+
 export function formatEffectiveWsPath(wsPath: string, earlyData: number): string {
   const base = wsPath.startsWith('/') ? wsPath : `/${wsPath}`;
   if (earlyData > 0) {
@@ -93,9 +121,6 @@ export function buildNodeEndpoints(
   if (rawTargets.length === 0) {
     rawTargets.push(workerHost);
   }
-
-  const wsPath = settings.wsPath.startsWith('/') ? settings.wsPath : `/${settings.wsPath}`;
-  const wsPathWithEd = formatEffectiveWsPath(wsPath, settings.earlyData);
 
   const protocols: Array<'vless' | 'trojan'> = [];
   if (settings.vlessEnabled) protocols.push('vless');
@@ -128,6 +153,8 @@ export function buildNodeEndpoints(
         const effectiveSni = settings.randomizeSni
           ? randomizeHostnameCase(workerHost)
           : workerHost;
+        const wsPath = appendRandomWsSession(settings.wsPath);
+        const wsPathWithEd = formatEffectiveWsPath(wsPath, settings.earlyData);
         endpoints.push({
           id: `proxy-${idx++}`,
           protocol,

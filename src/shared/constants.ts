@@ -53,6 +53,63 @@ export const DEFAULT_WARP_PEER_PUBLIC_KEY =
 
 export const DEFAULT_DOH_UPSTREAM = 'https://cloudflare-dns.com/dns-query';
 
+export const ANTI_SANCTION_DNS_PRESETS: readonly {
+  id: string;
+  label: string;
+  dns: string;
+}[] = [
+  { id: 'shecan-doh', label: 'Shecan (DoH)', dns: 'https://free.shecan.ir/dns-query' },
+  { id: 'shecan-udp', label: 'Shecan (UDP)', dns: '178.22.122.100' },
+  { id: '403-doh', label: '403.online (DoH)', dns: 'https://dns.403.online/dns-query' },
+  { id: '403-udp', label: '403.online (UDP)', dns: '10.202.10.202' },
+  { id: 'begzar-udp', label: 'Begzar (UDP)', dns: '185.55.226.26' },
+  { id: 'electro-udp', label: 'Electro (UDP)', dns: '78.157.42.100' },
+  { id: 'radar-udp', label: 'Radar Game (UDP)', dns: '10.202.10.10' },
+] as const;
+
+export const DEFAULT_SANCTIONED_DOMAINS: readonly string[] = [
+  'docker.io',
+  'docker.com',
+  'gitlab.com',
+  'npmjs.org',
+  'pypi.org',
+  'android.com',
+  'firebase.google.com',
+  'dl.google.com',
+  'gcr.io',
+  'quay.io',
+  'gradle.org',
+  'maven.org',
+  'jetbrains.com',
+  'nvidia.com',
+  'amd.com',
+  'intel.com',
+  'oracle.com',
+  'unity3d.com',
+  'unrealengine.com',
+  'epicgames.com',
+  'ea.com',
+  'ubisoft.com',
+  'xboxlive.com',
+  'playstation.net',
+  'coursera.org',
+  'udemy.com',
+  'kaggle.com',
+  'huggingface.co',
+  'openai.com',
+  'claude.ai',
+  'gemini.google.com',
+  'spotify.com',
+  'adobe.com',
+  'figma.com',
+  'zoom.us',
+  'slack.com',
+  'atlassian.com',
+  'bitbucket.org',
+  'vercel.com',
+  'digitalocean.com',
+] as const;
+
 export const DEFAULT_NAT64_PREFIX = '2602:fc59:b0:64::';
 
 export const SESSION_COOKIE_NAME = 'vasl_session';

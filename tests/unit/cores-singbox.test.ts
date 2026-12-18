@@ -38,10 +38,10 @@ describe('Sing-box JSON core generators', () => {
     expect(vless.uuid).toBe('11223344-5566-4778-99aa-bbccddeeff00');
     expect(vless.transport).toMatchObject({
       type: 'ws',
-      path: '/ws',
       max_early_data: 2048,
       early_data_header_name: 'Sec-WebSocket-Protocol',
     });
+    expect(vless.transport.path).toMatch(/^\/api\/v1\/sync\/s[a-z0-9]{6}$/);
     expect(vless.tls.utls).toEqual({ enabled: true, fingerprint: 'firefox' });
     expect(vless.tls.ech).toMatchObject({
       enabled: true,
@@ -112,5 +112,84 @@ describe('Sing-box JSON core generators', () => {
       detour: 'warp-auto',
       reserved: [5, 6, 7],
     });
+  });
+
+  it('applies Anti-Sanction in direct-dns mode with anti-sanction-dns rule ordered before local-dns and fake-dns', () => {
+    const settings = createDefaultSettings();
+    settings.cleanIPs = ['104.16.132.229'];
+    settings.tlsPorts = [443];
+    settings.dns.fakeDns = true;
+    settings.antiSanction = {
+      enabled: true,
+      mode: 'direct-dns',
+      dns: '178.22.122.100',
+      useBuiltInDomains: true,
+      customDomains: ['my-sanctioned.dev'],
+    };
+
+    const cfg = generateSingboxConfig(settings, 'edge.example.com') as Record<string, any>;
+    const antiSanctionServer = cfg.dns.servers.find((s: any) => s.tag === 'anti-sanction-dns');
+    expect(antiSanctionServer).toEqual({
+      tag: 'anti-sanction-dns',
+      address: '178.22.122.100',
+      detour: 'direct',
+    });
+
+    const dnsRules: any[] = cfg.dns.rules;
+    const antiSanctionRuleIdx = dnsRules.findIndex((r) => r.server === 'anti-sanction-dns');
+    const localDnsRuleIdx = dnsRules.findIndex((r) => r.server === 'local-dns');
+    const fakeDnsRuleIdx = dnsRules.findIndex((r) => r.server === 'fake-dns');
+
+    expect(antiSanctionRuleIdx).toBeGreaterThan(-1);
+    expect(localDnsRuleIdx).toBeGreaterThan(antiSanctionRuleIdx);
+    expect(fakeDnsRuleIdx).toBeGreaterThan(antiSanctionRuleIdx);
+    expect(dnsRules[antiSanctionRuleIdx].domain_suffix).toContain('docker.io');
+    expect(dnsRules[antiSanctionRuleIdx].domain_suffix).toContain('my-sanctioned.dev');
+
+    expect(
+      cfg.route.rules.some(
+        (r: any) =>
+          Array.isArray(r.domain_suffix) &&
+          r.domain_suffix.includes('docker.io') &&
+          r.domain_suffix.includes('my-sanctioned.dev') &&
+          r.outbound === 'direct',
+      ),
+    ).toBe(true);
+
+    // Sing-box WARP inherits Anti-Sanction DNS + direct route rule
+    settings.warp.primaryAccount = createMockWarpAccount();
+    const warpCfg = generateSingboxWarpConfig(settings) as Record<string, any>;
+    expect(warpCfg.dns.servers.some((s: any) => s.tag === 'anti-sanction-dns')).toBe(true);
+    expect(
+      warpCfg.route.rules.some(
+        (r: any) => r.domain_suffix?.includes('docker.io') && r.outbound === 'direct',
+      ),
+    ).toBe(true);
+  });
+
+  it('applies Anti-Sanction in proxy mode (routes sanctioned domains to proxy without anti-sanction-dns)', () => {
+    const settings = createDefaultSettings();
+    settings.cleanIPs = ['104.16.132.229'];
+    settings.tlsPorts = [443];
+    settings.antiSanction = {
+      enabled: true,
+      mode: 'proxy',
+      dns: 'https://free.shecan.ir/dns-query',
+      useBuiltInDomains: false,
+      customDomains: ['docker.io', 'nvidia.com'],
+    };
+
+    const cfg = generateSingboxConfig(settings, 'edge.example.com') as Record<string, any>;
+    expect(cfg.dns.servers.some((s: any) => s.tag === 'anti-sanction-dns')).toBe(false);
+    expect(cfg.dns.rules.some((r: any) => r.server === 'anti-sanction-dns')).toBe(false);
+    expect(
+      cfg.route.rules.some(
+        (r: any) =>
+          Array.isArray(r.domain_suffix) &&
+          r.domain_suffix.includes('docker.io') &&
+          r.domain_suffix.includes('nvidia.com') &&
+          r.outbound === 'proxy',
+      ),
+    ).toBe(true);
   });
 });

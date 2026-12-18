@@ -254,6 +254,28 @@ export const fa: Translations = {
   routeFakeDnsDesc: 'افزایش سرعت پاسخ DNS در حالت TUN برنامه‌های Sing-box و Clash.',
   routeDohUpstream: 'سرور بالادستی DoH اختصاصی',
   routeDohEndpointLabel: 'آدرس DoH اختصاصی شما (/dns-query)',
+  routeAntiSanctionCard: 'ضد تحریم (رفع محدودیت سایت‌های تحریمی)',
+  routeAntiSanctionCardDesc:
+    'دسترسی بدون خطا به سرویس‌های تحریمی (Docker، GitLab، Nvidia، ابزارهای هوش مصنوعی و گیمینگ) در تمام هسته‌های Xray، Sing-box، Clash و WARP.',
+  routeAntiSanctionEnable: 'فعال‌سازی ضد تحریم',
+  routeAntiSanctionEnableDesc:
+    'مسیریابی دامنه‌های تحریمی با DNS ضد تحریم (سرعت مستقیم) یا عبور اجباری از پروکسی.',
+  routeAntiSanctionMode: 'حالت مسیریابی ضد تحریم',
+  routeAntiSanctionModeHint:
+    'حالت DNS مستقیم بالاترین سرعت و کمترین پینگ را دارد؛ حالت پروکسی ترافیک را از تانل عبور می‌دهد.',
+  routeAntiSanctionModeDirectDns: 'مستقیم با DNS ضد تحریم (پیشنهادی — حداکثر سرعت و کمترین پینگ)',
+  routeAntiSanctionModeProxy: 'عبور اجباری از پروکسی (VLESS / Trojan / WARP)',
+  routeAntiSanctionPresets: 'انتخاب سریع DNS ضد تحریم',
+  routeAntiSanctionDns: 'سرور DNS ضد تحریم',
+  routeAntiSanctionDnsHint:
+    'پشتیبانی از DoH (https://...)، DoT (tls://...)، آدرس IP یا tcp:// و udp://.',
+  routeAntiSanctionBuiltIn: 'استفاده از لیست داخلی دامنه‌های تحریمی',
+  routeAntiSanctionBuiltInDesc:
+    'لیست آماده و سبک از دامنه‌های برنامه‌نویسی، هوش مصنوعی، درایورها و بازی (بدون نیاز به فایل geosite.dat).',
+  routeAntiSanctionDomainsBadge: 'دامنه',
+  routeAntiSanctionCustomDomains: 'دامنه‌های تحریمی سفارشی',
+  routeAntiSanctionCustomDomainsHint:
+    'هر دامنه در یک خط یا جداشده با کاما (مثلاً example.com). شامل دامنه و تمام زیردامنه‌ها می‌شود.',
 
   // Subscriptions Page
   subTitle: 'مرکز لینک‌های اشتراک',

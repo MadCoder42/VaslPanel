@@ -1,4 +1,5 @@
 import { parseHostPort } from '../outbound/dialer';
+import { getEffectiveSanctionDomains } from '../shared/defaults';
 import type { ChainProxyParsed, PanelSettings, WarpAccount } from '../shared/types';
 import { parseChainProxyUri } from './chain-parser';
 import { buildNodeEndpoints, DEFAULT_WS_USER_AGENT, getWsAlpn } from './uri';
@@ -107,7 +108,7 @@ function makeUniqueName(base: string, used: Set<string>): string {
 }
 
 function buildClashDns(settings: PanelSettings): Record<string, unknown> {
-  return {
+  const dns: Record<string, unknown> = {
     enable: true,
     ipv6: true,
     'enhanced-mode': settings.dns.fakeDns ? 'fake-ip' : 'redir-host',
@@ -116,6 +117,23 @@ function buildClashDns(settings: PanelSettings): Record<string, unknown> {
     nameserver: [settings.dns.remoteDns, settings.dns.localDns],
     fallback: [settings.dns.remoteDns, 'https://1.1.1.1/dns-query'],
   };
+
+  const sanctionDomains = getEffectiveSanctionDomains(settings);
+  if (
+    settings.antiSanction.enabled &&
+    settings.antiSanction.mode === 'direct-dns' &&
+    sanctionDomains.length > 0 &&
+    settings.antiSanction.dns.trim()
+  ) {
+    const policy: Record<string, string[]> = {};
+    const server = settings.antiSanction.dns.trim();
+    for (const domain of sanctionDomains) {
+      policy[`+.${domain}`] = [server];
+    }
+    dns['nameserver-policy'] = policy;
+  }
+
+  return dns;
 }
 
 function buildClashRules(settings: PanelSettings, proxyGroupName: string): string[] {
@@ -145,6 +163,14 @@ function buildClashRules(settings: PanelSettings, proxyGroupName: string): strin
   }
   for (const ip of r.customProxyIPs) {
     rules.push(`IP-CIDR,${ip.includes('/') ? ip : `${ip}/32`},${proxyGroupName},no-resolve`);
+  }
+
+  const sanctionDomains = getEffectiveSanctionDomains(settings);
+  if (sanctionDomains.length > 0) {
+    const target = settings.antiSanction.mode === 'direct-dns' ? 'DIRECT' : proxyGroupName;
+    for (const domain of sanctionDomains) {
+      rules.push(`DOMAIN-SUFFIX,${domain},${target}`);
+    }
   }
 
   if (r.blockAds) rules.push('GEOSITE,category-ads-all,REJECT');

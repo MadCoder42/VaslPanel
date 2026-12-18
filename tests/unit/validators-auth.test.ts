@@ -9,8 +9,12 @@ import {
   verifyPassword,
   verifySessionToken,
 } from '../../src/auth/crypto';
-import { createDefaultSettings } from '../../src/shared/defaults';
-import { validateSettings } from '../../src/shared/validators';
+import {
+  createDefaultSettings,
+  getEffectiveSanctionDomains,
+  mergeSettings,
+} from '../../src/shared/defaults';
+import { isValidDnsServer, validateSettings } from '../../src/shared/validators';
 
 describe('Validators & WebCrypto Auth', () => {
   describe('validateSettings', () => {
@@ -69,6 +73,66 @@ describe('Validators & WebCrypto Auth', () => {
       settings.camouflage.mode = 'reverse-proxy';
       settings.camouflage.fallbackUrl = 'https://www.cloudflare.com';
       expect(validateSettings(settings)).toEqual({});
+    });
+
+    it('validates isValidDnsServer across IPv4, IPv6, DoH, DoT, TCP, UDP, and rejects invalid inputs', () => {
+      expect(isValidDnsServer('178.22.122.100')).toBe(true);
+      expect(isValidDnsServer('10.202.10.202')).toBe(true);
+      expect(isValidDnsServer('2606:4700:4700::1111')).toBe(true);
+      expect(isValidDnsServer('https://free.shecan.ir/dns-query')).toBe(true);
+      expect(isValidDnsServer('tls://dns.403.online')).toBe(true);
+      expect(isValidDnsServer('tcp://1.1.1.1:53')).toBe(true);
+      expect(isValidDnsServer('udp://8.8.8.8:53')).toBe(true);
+
+      expect(isValidDnsServer('')).toBe(false);
+      expect(isValidDnsServer('   ')).toBe(false);
+      expect(isValidDnsServer('free.shecan.ir')).toBe(false);
+      expect(isValidDnsServer('http://free.shecan.ir/dns-query')).toBe(false);
+      expect(isValidDnsServer('ftp://1.1.1.1')).toBe(false);
+      expect(isValidDnsServer('https://not_a_valid_host/dns-query')).toBe(false);
+      expect(isValidDnsServer('999.999.999.999')).toBe(false);
+    });
+
+    it('validates antiSanctionDns (only in enabled direct-dns mode) and antiSanctionDomains', () => {
+      const settings = createDefaultSettings();
+      settings.antiSanction = {
+        enabled: true,
+        mode: 'direct-dns',
+        dns: 'invalid-dns-value',
+        useBuiltInDomains: true,
+        customDomains: ['docker.io', 'bad_domain!'],
+      };
+
+      const errors = validateSettings(settings);
+      expect(errors.antiSanctionDns).toBeDefined();
+      expect(errors.antiSanctionDomains).toBeDefined();
+
+      // Valid DNS and domains clear both errors
+      settings.antiSanction.dns = 'https://free.shecan.ir/dns-query';
+      settings.antiSanction.customDomains = ['docker.io', 'sub.example.org'];
+      expect(validateSettings(settings)).toEqual({});
+
+      // In proxy mode, antiSanctionDns is not required to be valid
+      settings.antiSanction.mode = 'proxy';
+      settings.antiSanction.dns = '';
+      expect(validateSettings(settings)).toEqual({});
+    });
+
+    it('merges legacy settings without antiSanction and deduplicates getEffectiveSanctionDomains', () => {
+      const base = createDefaultSettings();
+      const merged = mergeSettings(base, {
+        antiSanction: { ...base.antiSanction, enabled: true, customDomains: ['  DOCKER.IO ', 'custom.dev'] },
+      });
+      expect(merged.antiSanction.enabled).toBe(true);
+      expect(merged.antiSanction.mode).toBe('direct-dns');
+
+      const effective = getEffectiveSanctionDomains(merged);
+      expect(effective).toContain('docker.io');
+      expect(effective).toContain('custom.dev');
+      expect(effective.filter((d) => d === 'docker.io')).toHaveLength(1);
+
+      merged.antiSanction.enabled = false;
+      expect(getEffectiveSanctionDomains(merged)).toEqual([]);
     });
   });
 

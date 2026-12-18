@@ -11,9 +11,23 @@ const rootDir = path.resolve(__dirname, '../..');
 
 const workerBundlePath = path.join(rootDir, 'dist', 'worker', 'worker.js');
 const pagesBundlePath = path.join(rootDir, 'dist', 'pages', '_worker.js');
+const pagesIndexPath = path.join(rootDir, 'dist', 'pages', 'index.html');
+const pagesAssetsDir = path.join(rootDir, 'dist', 'pages', 'assets');
 
 const MAX_RAW_BYTES = 1024 * 1024; // 1 MB
 const MAX_GZIP_BYTES = 350 * 1024; // 350 KB
+
+const FORBIDDEN_PLAINTEXT_SIGNATURES = [
+  'vless',
+  'trojan',
+  'proxyip',
+  'v2rayng',
+  'hiddify',
+  'amnezia',
+  'sec-websocket-protocol',
+  'WebSocketPair',
+  '_0x',
+];
 
 const mockCtx = {
   waitUntil: vi.fn(),
@@ -105,5 +119,33 @@ describe('Obfuscated Production Bundles (Worker & Pages)', () => {
     );
     expect(panelRes.status).toBe(200);
     expect(await panelRes.text()).toContain('Vasl Panel Pages UI');
+  });
+
+  it('passes Static Signature Audit with ZERO plaintext proxy keywords or _0x signatures across all dist outputs', async () => {
+    const assetEntries = await fs.readdir(pagesAssetsDir);
+    const assetJsFiles = assetEntries
+      .filter((name) => name.endsWith('.js'))
+      .map((name) => path.join(pagesAssetsDir, name));
+
+    expect(assetJsFiles.length).toBeGreaterThan(0);
+
+    const filesToAudit = [workerBundlePath, pagesBundlePath, pagesIndexPath, ...assetJsFiles];
+    const violations: string[] = [];
+
+    for (const filePath of filesToAudit) {
+      const content = await fs.readFile(filePath, 'utf8');
+      const lower = content.toLowerCase();
+      const relPath = path.relative(rootDir, filePath).replace(/\\/g, '/');
+
+      for (const sig of FORBIDDEN_PLAINTEXT_SIGNATURES) {
+        const idx = lower.indexOf(sig.toLowerCase());
+        if (idx !== -1) {
+          const snippet = content.slice(Math.max(0, idx - 25), Math.min(content.length, idx + sig.length + 25));
+          violations.push(`${relPath} matched "${sig}" near: ${JSON.stringify(snippet)}`);
+        }
+      }
+    }
+
+    expect(violations).toEqual([]);
   });
 });

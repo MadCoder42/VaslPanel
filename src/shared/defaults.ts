@@ -2,6 +2,7 @@ import {
   APP_NAME,
   DEFAULT_DOH_UPSTREAM,
   DEFAULT_NAT64_PREFIX,
+  DEFAULT_SANCTIONED_DOMAINS,
   DEFAULT_WARP_ENDPOINTS,
   SETTINGS_SCHEMA_VERSION,
 } from './constants';
@@ -55,7 +56,7 @@ export function createDefaultSettings(
     trojanPassword:
       env?.TROJAN_PASSWORD?.trim() ||
       (useRandom ? generateRandomToken(20) : DEFAULT_STATELESS_TROJAN_PASSWORD),
-    wsPath: '/ws',
+    wsPath: '/api/v1/sync',
     earlyData: 2048,
     cleanIPs: [],
     cleanDomains: [],
@@ -133,6 +134,13 @@ export function createDefaultSettings(
       fakeDns: false,
       dohUpstream: DEFAULT_DOH_UPSTREAM,
     },
+    antiSanction: {
+      enabled: false,
+      mode: 'direct-dns',
+      dns: 'https://free.shecan.ir/dns-query',
+      useBuiltInDomains: true,
+      customDomains: [],
+    },
     camouflage: {
       mode: env?.FALLBACK_URL ? 'reverse-proxy' : 'template',
       templateName: 'blog',
@@ -178,9 +186,34 @@ export function mergeSettings(
       ...base.dns,
       ...(patch.dns ?? {}),
     },
+    antiSanction: {
+      ...base.antiSanction,
+      ...(patch.antiSanction ?? {}),
+    },
     camouflage: {
       ...base.camouflage,
       ...(patch.camouflage ?? {}),
     },
   };
+}
+
+export function getEffectiveSanctionDomains(settings: PanelSettings): string[] {
+  if (!settings.antiSanction?.enabled) {
+    return [];
+  }
+
+  const domains = new Set<string>();
+  if (settings.antiSanction.useBuiltInDomains) {
+    for (const domain of DEFAULT_SANCTIONED_DOMAINS) {
+      const normalized = domain.trim().toLowerCase();
+      if (normalized) domains.add(normalized);
+    }
+  }
+
+  for (const domain of settings.antiSanction.customDomains ?? []) {
+    const normalized = domain.trim().toLowerCase();
+    if (normalized) domains.add(normalized);
+  }
+
+  return Array.from(domains);
 }

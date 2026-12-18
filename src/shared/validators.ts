@@ -77,6 +77,24 @@ export function isValidChainProxyUri(uri: string): boolean {
   return /^(vless|trojan|ss|socks|socks5|http|https):\/\//i.test(trimmed);
 }
 
+export function isValidDnsServer(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  if (isValidIPv4(trimmed) || isValidIPv6(trimmed)) return true;
+
+  if (!/^(https|tls|tcp|udp):\/\//i.test(trimmed)) {
+    return false;
+  }
+
+  try {
+    const normalized = trimmed.replace(/^(tls|tcp|udp):\/\//i, 'https://');
+    const url = new URL(normalized);
+    return Boolean(url.hostname) && isValidIpOrDomain(url.hostname);
+  } catch {
+    return false;
+  }
+}
+
 export function sanitizePathSegment(path: string): string {
   return path.trim().replace(/^\/+|\/+$/g, '');
 }
@@ -173,6 +191,20 @@ export function validateSettings(settings: PanelSettings): Record<string, string
       }
     } catch {
       errors.fallbackUrl = 'Fallback URL must be a valid URL when Reverse Proxy mode is enabled.';
+    }
+  }
+
+  if (settings.antiSanction.enabled && settings.antiSanction.mode === 'direct-dns') {
+    if (!isValidDnsServer(settings.antiSanction.dns)) {
+      errors.antiSanctionDns =
+        'Anti-Sanction DNS must be a valid IPv4/IPv6 address or https://, tls://, tcp://, udp:// URL.';
+    }
+  }
+
+  for (const domain of settings.antiSanction.customDomains) {
+    if (!isValidDomain(domain)) {
+      errors.antiSanctionDomains = `Invalid Anti-Sanction domain: ${domain}`;
+      break;
     }
   }
 

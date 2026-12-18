@@ -78,13 +78,15 @@ describe('WireGuard/AmneziaWG .conf, Base64 URIs & Chain Proxy parser', () => {
       expect(uris.some((u) => u.startsWith('trojan://TrojanPassValue@104.16.132.229:80?') && u.includes('security=none'))).toBe(
         true,
       );
-      expect(uris.every((u) => u.includes('path=%2Fws%3Fed%3D2048'))).toBe(true);
+      expect(uris.every((u) => /path=%2Fapi%2Fv1%2Fsync%2Fs[a-z0-9]{6}%3Fed%3D2048/i.test(u))).toBe(true);
 
       const b64 = generateNormalBase64(settings, 'panel.example.com');
       const decodedLines = new TextDecoder().decode(base64ToBytes(b64)).split('\n');
       expect(decodedLines).toHaveLength(uris.length);
-      // With randomizeSni enabled by default, SNI casing varies per generation while all other fields match
-      expect(decodedLines.map((u) => u.toLowerCase())).toEqual(uris.map((u) => u.toLowerCase()));
+      // With randomizeSni and per-endpoint random WS session suffix enabled by default,
+      // normalize SNI casing and the random /s<6> segment when comparing round-tripped URIs
+      const normalizeUri = (u: string) => u.toLowerCase().replace(/%2fs[a-z0-9]{6}%3f/g, '%2fsession%3f');
+      expect(decodedLines.map(normalizeUri)).toEqual(uris.map(normalizeUri));
     });
   });
 

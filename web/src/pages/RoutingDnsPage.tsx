@@ -1,17 +1,25 @@
-import type { PanelSettings, SubscriptionUrls } from '@shared/types';
-import { Copy, Globe, ListFilter, Server, ShieldBan } from 'lucide-preact';
-import { Card, TagListInput, TextInput, ToggleSwitch } from '../components/FormControls';
+import { ANTI_SANCTION_DNS_PRESETS, DEFAULT_SANCTIONED_DOMAINS } from '@shared/constants';
+import type { AntiSanctionMode, PanelSettings, SubscriptionUrls } from '@shared/types';
+import { Copy, Globe, ListFilter, Server, ShieldBan, ShieldCheck } from 'lucide-preact';
+import {
+  Card,
+  SelectInput,
+  TagListInput,
+  TextInput,
+  ToggleSwitch,
+} from '../components/FormControls';
 import { useToast } from '../components/Toast';
 import { useI18n } from '../i18n/context';
 import { copyToClipboard } from '../utils/clipboard';
 
 interface RoutingDnsPageProps {
   settings: PanelSettings;
+  errors: Record<string, string>;
   subs: SubscriptionUrls | null;
   onChange: (patch: Partial<PanelSettings>) => void;
 }
 
-export function RoutingDnsPage({ settings, subs, onChange }: RoutingDnsPageProps) {
+export function RoutingDnsPage({ settings, errors, subs, onChange }: RoutingDnsPageProps) {
   const { t } = useI18n();
   const toast = useToast();
 
@@ -21,6 +29,10 @@ export function RoutingDnsPage({ settings, subs, onChange }: RoutingDnsPageProps
 
   const updateDns = (patch: Partial<PanelSettings['dns']>) => {
     onChange({ dns: { ...settings.dns, ...patch } });
+  };
+
+  const updateAntiSanction = (patch: Partial<PanelSettings['antiSanction']>) => {
+    onChange({ antiSanction: { ...settings.antiSanction, ...patch } });
   };
 
   const dohUrl = subs?.doh || `${window.location.origin}/dns-query`;
@@ -96,6 +108,94 @@ export function RoutingDnsPage({ settings, subs, onChange }: RoutingDnsPageProps
           </div>
         </Card>
       </div>
+
+      {/* Anti-Sanction */}
+      <Card
+        title={t('routeAntiSanctionCard')}
+        description={t('routeAntiSanctionCardDesc')}
+        icon={<ShieldCheck class="h-5 w-5" />}
+      >
+        <div class="min-w-0 space-y-5">
+          <ToggleSwitch
+            checked={settings.antiSanction.enabled}
+            onChange={(enabled) => updateAntiSanction({ enabled })}
+            label={t('routeAntiSanctionEnable')}
+            description={t('routeAntiSanctionEnableDesc')}
+          />
+
+          {settings.antiSanction.enabled && (
+            <div class="min-w-0 space-y-5">
+              <SelectInput
+                label={t('routeAntiSanctionMode')}
+                value={settings.antiSanction.mode}
+                onChange={(mode) => updateAntiSanction({ mode: mode as AntiSanctionMode })}
+                options={[
+                  { value: 'direct-dns', label: t('routeAntiSanctionModeDirectDns') },
+                  { value: 'proxy', label: t('routeAntiSanctionModeProxy') },
+                ]}
+                hint={t('routeAntiSanctionModeHint')}
+              />
+
+              {settings.antiSanction.mode === 'direct-dns' && (
+                <div class="min-w-0 space-y-4">
+                  <div class="min-w-0 space-y-2">
+                    <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                      {t('routeAntiSanctionPresets')}
+                    </label>
+                    <div class="flex flex-wrap gap-2">
+                      {ANTI_SANCTION_DNS_PRESETS.map((preset) => {
+                        const isActive = settings.antiSanction.dns.trim() === preset.dns;
+                        return (
+                          <button
+                            key={preset.id}
+                            type="button"
+                            onClick={() => updateAntiSanction({ dns: preset.dns })}
+                            class={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-all ${
+                              isActive
+                                ? 'border-brand-500 bg-brand-600 text-white shadow-sm shadow-brand-600/25'
+                                : 'border-slate-300 bg-white text-slate-700 hover:border-brand-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-brand-500'
+                            }`}
+                          >
+                            {preset.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <TextInput
+                    label={t('routeAntiSanctionDns')}
+                    value={settings.antiSanction.dns}
+                    onChange={(dns) => updateAntiSanction({ dns })}
+                    placeholder="https://free.shecan.ir/dns-query"
+                    hint={t('routeAntiSanctionDnsHint')}
+                    error={errors.antiSanctionDns}
+                    mono
+                    ltr
+                  />
+                </div>
+              )}
+
+              <ToggleSwitch
+                checked={settings.antiSanction.useBuiltInDomains}
+                onChange={(useBuiltInDomains) => updateAntiSanction({ useBuiltInDomains })}
+                label={`${t('routeAntiSanctionBuiltIn')} (${DEFAULT_SANCTIONED_DOMAINS.length} ${t('routeAntiSanctionDomainsBadge')})`}
+                description={t('routeAntiSanctionBuiltInDesc')}
+              />
+
+              <TagListInput
+                label={t('routeAntiSanctionCustomDomains')}
+                values={settings.antiSanction.customDomains}
+                onChange={(customDomains) => updateAntiSanction({ customDomains })}
+                placeholder="docker.io&#10;gitlab.com&#10;nvidia.com"
+                hint={t('routeAntiSanctionCustomDomainsHint')}
+                error={errors.antiSanctionDomains}
+                rows={3}
+              />
+            </div>
+          )}
+        </div>
+      </Card>
 
       {/* Custom Routing Rules */}
       <Card title={t('routeCustomCard')} icon={<ListFilter class="h-5 w-5" />}>
