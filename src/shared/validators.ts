@@ -1,4 +1,4 @@
-import { FINGERPRINTS, NON_TLS_PORTS, TLS_PORTS } from './constants';
+import { ANTI_DPI_FINGERPRINTS, FINGERPRINTS, NON_TLS_PORTS, TLS_PORTS } from './constants';
 import type { PanelSettings } from './types';
 
 const UUID_REGEX =
@@ -99,6 +99,35 @@ export function sanitizePathSegment(path: string): string {
   return path.trim().replace(/^\/+|\/+$/g, '');
 }
 
+export function parseFinalMaskJson(raw: string): Record<string, unknown> | null {
+  if (!raw || !raw.trim()) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return null;
+    }
+    return parsed as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+export function normalizeCipherSuites(raw: string): string {
+  return raw
+    .split(':')
+    .map((token) => token.trim())
+    .filter(Boolean)
+    .join(':');
+}
+
+export function isValidCipherSuites(raw: string): boolean {
+  const tokens = raw
+    .split(':')
+    .map((token) => token.trim())
+    .filter(Boolean);
+  return tokens.length >= 1 && tokens.every((token) => /^[A-Za-z0-9_]+$/.test(token));
+}
+
 export function validateSettings(settings: PanelSettings): Record<string, string> {
   const errors: Record<string, string> = {};
 
@@ -172,6 +201,33 @@ export function validateSettings(settings: PanelSettings): Record<string, string
   if (!isValidChainProxyUri(settings.chainProxyUri)) {
     errors.chainProxyUri =
       'Chain proxy URI must start with vless://, trojan://, ss://, socks://, or http://.';
+  }
+
+  if (!ANTI_DPI_FINGERPRINTS.includes(settings.antiDpiTls.fingerprint)) {
+    errors.antiDpiFingerprint = 'Unsupported Anti-DPI TLS fingerprint.';
+  }
+
+  if (settings.antiDpiTls.cipherSuitesEnabled) {
+    if (settings.antiDpiTls.fingerprint !== 'unsafe') {
+      errors.antiDpiFingerprint =
+        'Cipher Suites only apply with the "unsafe" fingerprint in Xray.';
+    }
+    if (!isValidCipherSuites(settings.antiDpiTls.cipherSuites)) {
+      errors.antiDpiCipherSuites =
+        'Cipher Suites must be a colon-separated list of valid TLS cipher suite names.';
+    }
+  }
+
+  if (settings.finalMask.enabled) {
+    if (!parseFinalMaskJson(settings.finalMask.rawJson)) {
+      errors.finalMaskJson = 'finalMask must be a valid JSON object (e.g., {"tcp": [...]}).';
+    }
+  }
+
+  if (settings.dialMode.enabled) {
+    if (!settings.dialMode.mode.trim() || /[\r\n]/.test(settings.dialMode.mode)) {
+      errors.dialMode = 'dialMode must be a non-empty single-line value (e.g., oob.0, ttl.10).';
+    }
   }
 
   if (settings.fragment.enabled) {

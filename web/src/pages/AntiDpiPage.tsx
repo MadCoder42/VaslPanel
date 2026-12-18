@@ -1,5 +1,25 @@
-import type { NoiseApplyTo, NoiseType, PanelSettings } from '@shared/types';
-import { Layers, RadioTower, Shield } from 'lucide-preact';
+import {
+  CIPHER_SUITES_PRESETS,
+  DIAL_MODE_PRESETS,
+  FINAL_MASK_PRESETS,
+  FINGERPRINTS,
+} from '@shared/constants';
+import type {
+  AntiDpiFingerprintType,
+  NoiseApplyTo,
+  NoiseType,
+  PanelSettings,
+} from '@shared/types';
+import { normalizeCipherSuites } from '@shared/validators';
+import {
+  AlertTriangle,
+  Braces,
+  Fingerprint,
+  Layers,
+  RadioTower,
+  Shield,
+  Waypoints,
+} from 'lucide-preact';
 import {
   Card,
   NumberInput,
@@ -17,6 +37,47 @@ interface AntiDpiPageProps {
 
 const PACKET_PRESETS = ['tlshello', '1-1', '1-3'] as const;
 
+function canonicalizeJson(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(canonicalizeJson);
+  }
+  if (value !== null && typeof value === 'object') {
+    const sorted: Record<string, unknown> = {};
+    for (const key of Object.keys(value as Record<string, unknown>).sort()) {
+      sorted[key] = canonicalizeJson((value as Record<string, unknown>)[key]);
+    }
+    return sorted;
+  }
+  return value;
+}
+
+function toCanonicalJsonString(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    return JSON.stringify(canonicalizeJson(JSON.parse(trimmed)));
+  } catch {
+    return null;
+  }
+}
+
+const NORMALIZED_CIPHER_PRESETS = CIPHER_SUITES_PRESETS.map((preset) => ({
+  ...preset,
+  normalized: normalizeCipherSuites(preset.value),
+}));
+
+const CANONICAL_FINAL_MASK_PRESETS = FINAL_MASK_PRESETS.map((preset) => ({
+  ...preset,
+  canonical: toCanonicalJsonString(preset.value),
+}));
+
+const presetButtonClass = (isActive: boolean, disabled: boolean) =>
+  `rounded-xl border px-3 py-1.5 font-mono text-xs font-semibold transition-all ${
+    isActive
+      ? 'border-brand-500 bg-brand-600 text-white shadow-sm shadow-brand-600/25'
+      : 'border-slate-300 bg-white text-slate-700 hover:border-brand-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-brand-500'
+  } ${disabled ? 'cursor-not-allowed opacity-50' : ''}`;
+
 export function AntiDpiPage({ settings, errors, onChange }: AntiDpiPageProps) {
   const { t } = useI18n();
 
@@ -31,6 +92,33 @@ export function AntiDpiPage({ settings, errors, onChange }: AntiDpiPageProps) {
   const updateMux = (patch: Partial<PanelSettings['mux']>) => {
     onChange({ mux: { ...settings.mux, ...patch } });
   };
+
+  const updateAntiDpiTls = (patch: Partial<PanelSettings['antiDpiTls']>) => {
+    onChange({ antiDpiTls: { ...settings.antiDpiTls, ...patch } });
+  };
+
+  const handleCipherSuitesToggle = (cipherSuitesEnabled: boolean) => {
+    onChange({
+      antiDpiTls: {
+        ...settings.antiDpiTls,
+        cipherSuitesEnabled,
+        ...(cipherSuitesEnabled && settings.antiDpiTls.fingerprint !== 'unsafe'
+          ? { fingerprint: 'unsafe' }
+          : {}),
+      },
+    });
+  };
+
+  const updateFinalMask = (patch: Partial<PanelSettings['finalMask']>) => {
+    onChange({ finalMask: { ...settings.finalMask, ...patch } });
+  };
+
+  const updateDialMode = (patch: Partial<PanelSettings['dialMode']>) => {
+    onChange({ dialMode: { ...settings.dialMode, ...patch } });
+  };
+
+  const normalizedCurrentCipherSuites = normalizeCipherSuites(settings.antiDpiTls.cipherSuites);
+  const canonicalCurrentFinalMask = toCanonicalJsonString(settings.finalMask.rawJson);
 
   return (
     <div class="space-y-6">
@@ -102,6 +190,59 @@ export function AntiDpiPage({ settings, errors, onChange }: AntiDpiPageProps) {
               hint={t('dpiFragmentIntervalHint')}
               error={errors.fragmentInterval}
               disabled={!settings.fragment.enabled}
+              mono
+              ltr
+            />
+          </div>
+        </div>
+      </Card>
+
+      {/* Sockopt dialMode (SNI-Spoof) */}
+      <Card
+        title={t('dpiDialModeCard')}
+        description={t('dpiDialModeCardDesc')}
+        icon={<Waypoints class="h-5 w-5" />}
+      >
+        <div class="min-w-0 space-y-5">
+          <ToggleSwitch
+            checked={settings.dialMode.enabled}
+            onChange={(enabled) => updateDialMode({ enabled })}
+            label={t('dpiDialModeEnable')}
+            description={t('dpiDialModeDesc')}
+          />
+
+          <div class="min-w-0 space-y-2">
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+              {t('dpiDialModePresets')}
+            </label>
+            <div class="flex flex-wrap gap-1.5" dir="ltr">
+              {DIAL_MODE_PRESETS.map((preset) => {
+                const isActive = settings.dialMode.mode === preset.value;
+                const disabled = !settings.dialMode.enabled;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => updateDialMode({ mode: preset.value })}
+                    class={presetButtonClass(isActive, disabled)}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div class="max-w-md">
+            <TextInput
+              label={t('dpiDialModeLabel')}
+              value={settings.dialMode.mode}
+              onChange={(mode) => updateDialMode({ mode })}
+              placeholder={t('dpiDialModePlaceholder')}
+              hint={t('dpiDialModeHint')}
+              error={errors.dialMode}
+              disabled={!settings.dialMode.enabled}
               mono
               ltr
             />
@@ -187,6 +328,176 @@ export function AntiDpiPage({ settings, errors, onChange }: AntiDpiPageProps) {
               hint={t('dpiMuxConcurrencyHint')}
               disabled={!settings.mux.enabled}
             />
+          </div>
+        </div>
+      </Card>
+
+      {/* TLS Fingerprint & Cipher Suites (Anti-DPI) */}
+      <Card
+        title={t('dpiTlsCard')}
+        description={t('dpiTlsCardDesc')}
+        icon={<Fingerprint class="h-5 w-5" />}
+      >
+        <div class="min-w-0 space-y-5">
+          <div class="max-w-md">
+            <SelectInput
+              label={t('dpiTlsFingerprint')}
+              value={settings.antiDpiTls.fingerprint}
+              onChange={(fingerprint) =>
+                updateAntiDpiTls({ fingerprint: fingerprint as AntiDpiFingerprintType })
+              }
+              hint={t('dpiTlsFingerprintHint')}
+              error={errors.antiDpiFingerprint}
+              options={[
+                {
+                  value: '',
+                  label: `${t('dpiTlsFingerprintInherit')} (${settings.fingerprint})`,
+                },
+                {
+                  value: 'unsafe',
+                  label: t('dpiTlsFingerprintUnsafe'),
+                },
+                ...FINGERPRINTS.map((fp) => ({ value: fp, label: fp })),
+              ]}
+            />
+          </div>
+
+          <ToggleSwitch
+            checked={settings.antiDpiTls.cipherSuitesEnabled}
+            onChange={handleCipherSuitesToggle}
+            label={t('dpiCipherSuitesEnable')}
+            description={t('dpiCipherSuitesDesc')}
+          />
+
+          <div class="min-w-0 space-y-2">
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+              {t('dpiCipherSuitesPresets')}
+            </label>
+            <div class="flex flex-wrap gap-1.5" dir="ltr">
+              {NORMALIZED_CIPHER_PRESETS.map((preset) => {
+                const isActive =
+                  normalizedCurrentCipherSuites.length > 0 &&
+                  normalizedCurrentCipherSuites === preset.normalized;
+                const disabled = !settings.antiDpiTls.cipherSuitesEnabled;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => updateAntiDpiTls({ cipherSuites: preset.value })}
+                    class={presetButtonClass(isActive, disabled)}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div class="space-y-1.5">
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+              {t('dpiCipherSuitesLabel')}
+            </label>
+            <textarea
+              rows={4}
+              dir="ltr"
+              value={settings.antiDpiTls.cipherSuites}
+              disabled={!settings.antiDpiTls.cipherSuitesEnabled}
+              placeholder={t('dpiCipherSuitesPlaceholder')}
+              onInput={(e) =>
+                updateAntiDpiTls({ cipherSuites: (e.currentTarget as HTMLTextAreaElement).value })
+              }
+              class={`input-field break-all font-mono text-xs leading-relaxed ${
+                errors.antiDpiCipherSuites
+                  ? 'border-rose-500 focus:border-rose-500 focus:ring-rose-500/20'
+                  : ''
+              }`}
+            />
+            {errors.antiDpiCipherSuites && (
+              <p class="text-xs font-medium text-rose-500">{errors.antiDpiCipherSuites}</p>
+            )}
+            {!errors.antiDpiCipherSuites && (
+              <p class="text-xs text-slate-500 dark:text-slate-400">{t('dpiCipherSuitesHint')}</p>
+            )}
+          </div>
+        </div>
+      </Card>
+
+      {/* Xray finalMask */}
+      <Card
+        title={t('dpiFinalMaskCard')}
+        description={t('dpiFinalMaskCardDesc')}
+        icon={<Braces class="h-5 w-5" />}
+      >
+        <div class="min-w-0 space-y-5">
+          <ToggleSwitch
+            checked={settings.finalMask.enabled}
+            onChange={(enabled) => updateFinalMask({ enabled })}
+            label={t('dpiFinalMaskEnable')}
+            description={t('dpiFinalMaskDesc')}
+          />
+
+          {settings.finalMask.enabled && settings.fragment.enabled && (
+            <div class="flex items-start gap-3.5 rounded-2xl border border-amber-500/35 bg-amber-50/90 p-4 text-amber-950 shadow-sm dark:bg-amber-950/40 dark:text-amber-200">
+              <AlertTriangle class="mt-0.5 h-5 w-5 shrink-0 text-amber-500" />
+              <div class="space-y-1">
+                <h3 class="text-sm font-bold">{t('dpiFinalMaskOverrideTitle')}</h3>
+                <p class="text-xs leading-relaxed opacity-90">{t('dpiFinalMaskOverrideBody')}</p>
+              </div>
+            </div>
+          )}
+
+          <div class="min-w-0 space-y-2">
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+              {t('dpiFinalMaskPresets')}
+            </label>
+            <div class="flex flex-wrap gap-1.5" dir="ltr">
+              {CANONICAL_FINAL_MASK_PRESETS.map((preset) => {
+                const isActive =
+                  canonicalCurrentFinalMask !== null &&
+                  preset.canonical !== null &&
+                  canonicalCurrentFinalMask === preset.canonical;
+                const disabled = !settings.finalMask.enabled;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => updateFinalMask({ rawJson: preset.value })}
+                    class={presetButtonClass(isActive, disabled)}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div class="space-y-1.5">
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+              {t('dpiFinalMaskJsonLabel')}
+            </label>
+            <textarea
+              rows={7}
+              dir="ltr"
+              value={settings.finalMask.rawJson}
+              disabled={!settings.finalMask.enabled}
+              placeholder='{"tcp": []}'
+              onInput={(e) =>
+                updateFinalMask({ rawJson: (e.currentTarget as HTMLTextAreaElement).value })
+              }
+              class={`input-field font-mono text-xs leading-relaxed ${
+                errors.finalMaskJson
+                  ? 'border-rose-500 focus:border-rose-500 focus:ring-rose-500/20'
+                  : ''
+              }`}
+            />
+            {errors.finalMaskJson && (
+              <p class="text-xs font-medium text-rose-500">{errors.finalMaskJson}</p>
+            )}
+            {!errors.finalMaskJson && (
+              <p class="text-xs text-slate-500 dark:text-slate-400">{t('dpiFinalMaskJsonHint')}</p>
+            )}
           </div>
         </div>
       </Card>

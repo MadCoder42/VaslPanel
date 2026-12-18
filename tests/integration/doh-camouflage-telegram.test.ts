@@ -279,6 +279,9 @@ describe('Private DoH, Camouflage Fallback, Panel Serving & Telegram Webhook', (
       expect(fetchSpy).toHaveBeenCalledTimes(2);
       const subPayload = JSON.parse(String(fetchSpy.mock.calls[1][1]?.body)) as { text: string };
       expect(subPayload.text).toContain('https://edge.vasl.test/sub');
+      expect(subPayload.text).toContain('https://edge.vasl.test/sub/anti-dpi');
+      expect(subPayload.text).toContain('https://edge.vasl.test/sub/sni-spoof');
+      expect(subPayload.text).not.toContain('/sub/fragment');
       expect(subPayload.text).toContain('https://edge.vasl.test/dns-query');
     });
   });

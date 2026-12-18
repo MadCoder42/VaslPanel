@@ -1,6 +1,11 @@
 import { parseHostPort } from '../outbound/dialer';
 import { getEffectiveSanctionDomains } from '../shared/defaults';
 import type { ChainProxyParsed, PanelSettings, WarpAccount } from '../shared/types';
+import {
+  isValidCipherSuites,
+  normalizeCipherSuites,
+  parseFinalMaskJson,
+} from '../shared/validators';
 import { parseChainProxyUri } from './chain-parser';
 import {
   buildNodeEndpoints,
@@ -8,6 +13,16 @@ import {
   getWsAlpn,
   type GeneratedNodeEndpoint,
 } from './uri';
+
+interface XrayAntiDpiRuntime {
+  remarkSuffix: string;
+  useFragment: boolean;
+  useNoise: boolean;
+  fingerprint: string;
+  cipherSuites?: string;
+  finalmask?: Record<string, unknown>;
+  dialMode?: string;
+}
 
 function buildXrayDns(settings: PanelSettings): Record<string, unknown> {
   const servers: unknown[] = [];
@@ -184,6 +199,7 @@ function buildXrayProxyOutbound(
   node: GeneratedNodeEndpoint,
   settings: PanelSettings,
   tag: string,
+  runtime: XrayAntiDpiRuntime,
   dialerProxyTag?: string,
 ): Record<string, unknown> {
   const streamSettings: Record<string, unknown> = {
@@ -196,10 +212,12 @@ function buildXrayProxyOutbound(
         'User-Agent': DEFAULT_WS_USER_AGENT,
       },
     },
+    ...(runtime.finalmask ? { finalmask: runtime.finalmask } : {}),
     sockopt: {
       tcpKeepAliveIdle: 100,
       tcpNoDelay: true,
       domainStrategy: 'UseIP',
+      ...(runtime.dialMode ? { dialMode: runtime.dialMode } : {}),
       ...(dialerProxyTag ? { dialerProxy: dialerProxyTag } : {}),
     },
   };
@@ -208,7 +226,8 @@ function buildXrayProxyOutbound(
     streamSettings.tlsSettings = {
       serverName: node.sni,
       allowInsecure: settings.allowInsecure,
-      fingerprint: settings.fingerprint,
+      fingerprint: runtime.fingerprint,
+      ...(runtime.cipherSuites ? { cipherSuites: runtime.cipherSuites } : {}),
       alpn: getWsAlpn(settings.alpn),
     };
   }
@@ -457,22 +476,21 @@ function buildSingleNodeXrayConfig(
   node: GeneratedNodeEndpoint,
   settings: PanelSettings,
   chain: ChainProxyParsed | null,
-  useFragment: boolean,
-  useNoise: boolean,
+  runtime: XrayAntiDpiRuntime,
 ): Record<string, unknown> {
-  const dialerTag = useFragment ? 'fragment' : useNoise ? 'noise' : undefined;
+  const dialerTag = runtime.useFragment ? 'fragment' : runtime.useNoise ? 'noise' : undefined;
   const outbounds: Record<string, unknown>[] = [];
 
   if (chain) {
     outbounds.push(buildXrayChainOutbound(chain, 'proxy'));
   }
-  outbounds.push(buildXrayProxyOutbound(node, settings, 'proxy', dialerTag));
-  outbounds.push(...buildAuxiliaryOutbounds(settings, useFragment, useNoise));
+  outbounds.push(buildXrayProxyOutbound(node, settings, 'proxy', runtime, dialerTag));
+  outbounds.push(...buildAuxiliaryOutbounds(settings, runtime.useFragment, runtime.useNoise));
 
   const proxyTarget = chain ? { outboundTag: 'chain' } : { outboundTag: 'proxy' };
 
   const config: Record<string, unknown> = {
-    remarks: `${node.label}${useFragment ? ' (Fragment)' : ''}`,
+    remarks: `${node.label}${runtime.remarkSuffix}`,
     log: { loglevel: 'warning' },
     dns: buildXrayDns(settings),
     inbounds: buildXrayInbounds(settings),
@@ -493,17 +511,16 @@ function buildSingleNodeXrayConfig(
 function buildBestPingXrayConfig(
   endpoints: GeneratedNodeEndpoint[],
   settings: PanelSettings,
-  useFragment: boolean,
-  useNoise: boolean,
+  runtime: XrayAntiDpiRuntime,
 ): Record<string, unknown> {
-  const dialerTag = useFragment ? 'fragment' : useNoise ? 'noise' : undefined;
+  const dialerTag = runtime.useFragment ? 'fragment' : runtime.useNoise ? 'noise' : undefined;
   const outbounds: Record<string, unknown>[] = endpoints.map((node) =>
-    buildXrayProxyOutbound(node, settings, node.id, dialerTag),
+    buildXrayProxyOutbound(node, settings, node.id, runtime, dialerTag),
   );
-  outbounds.push(...buildAuxiliaryOutbounds(settings, useFragment, useNoise));
+  outbounds.push(...buildAuxiliaryOutbounds(settings, runtime.useFragment, runtime.useNoise));
 
   const config: Record<string, unknown> = {
-    remarks: `${settings.profileTitle} | Best Ping${useFragment ? ' (Fragment)' : ''}`,
+    remarks: `${settings.profileTitle} | Best Ping${runtime.remarkSuffix}`,
     log: { loglevel: 'warning' },
     dns: buildXrayDns(settings),
     inbounds: buildXrayInbounds(settings),
@@ -537,27 +554,62 @@ function buildBestPingXrayConfig(
 export function generateXrayConfigs(
   settings: PanelSettings,
   host: string,
-  options?: { forceFragment?: boolean },
+  options?: { antiDpi?: boolean; sniSpoof?: boolean },
 ): Record<string, unknown>[] {
   const allEndpoints = buildNodeEndpoints(settings, host);
-  const useFragment =
-    options?.forceFragment !== undefined
-      ? options.forceFragment
-      : Boolean(settings.fragment.enabled);
+  const isAntiDpi = Boolean(options?.antiDpi);
+  const isSniSpoof = Boolean(options?.sniSpoof);
+  const finalmask =
+    isAntiDpi && settings.finalMask.enabled
+      ? (parseFinalMaskJson(settings.finalMask.rawJson) ?? undefined)
+      : undefined;
+  const useFragment = isAntiDpi ? !finalmask && Boolean(settings.fragment.enabled) : false;
   const useNoise = Boolean(settings.noise.enabled);
+  const fingerprint =
+    isAntiDpi && settings.antiDpiTls.fingerprint
+      ? settings.antiDpiTls.fingerprint
+      : settings.fingerprint;
+  const cipherSuites =
+    isAntiDpi &&
+    settings.antiDpiTls.cipherSuitesEnabled &&
+    fingerprint === 'unsafe' &&
+    isValidCipherSuites(settings.antiDpiTls.cipherSuites)
+      ? normalizeCipherSuites(settings.antiDpiTls.cipherSuites)
+      : undefined;
+  const dialMode =
+    isSniSpoof &&
+    settings.dialMode.enabled &&
+    settings.dialMode.mode.trim() &&
+    !/[\r\n]/.test(settings.dialMode.mode)
+      ? settings.dialMode.mode
+      : undefined;
+  const remarkSuffix = isSniSpoof ? ' (SNI-Spoof)' : isAntiDpi ? ' (Anti-DPI)' : '';
 
-  // BPB-style: Fragment configs (tlshello) target TLS endpoints only (fallback to all if none)
-  const tlsEndpoints = useFragment ? allEndpoints.filter((node) => node.tls) : allEndpoints;
+  const runtime: XrayAntiDpiRuntime = {
+    remarkSuffix,
+    useFragment,
+    useNoise,
+    fingerprint,
+    cipherSuites,
+    finalmask,
+    dialMode,
+  };
+
+  const requiresTls =
+    useFragment ||
+    isSniSpoof ||
+    (isAntiDpi && (Boolean(finalmask) || Boolean(cipherSuites) || fingerprint === 'unsafe'));
+  const tlsEndpoints = requiresTls ? allEndpoints.filter((node) => node.tls) : allEndpoints;
   const endpoints = tlsEndpoints.length > 0 ? tlsEndpoints : allEndpoints;
 
   const chain = parseChainProxyUri(settings.chainProxyUri);
   const configs: Record<string, unknown>[] = endpoints.map((node) =>
-    buildSingleNodeXrayConfig(node, settings, chain, useFragment, useNoise),
+    buildSingleNodeXrayConfig(node, settings, chain, runtime),
   );
 
   // Append a Best Ping auto-balancer profile when multiple nodes exist (BPB-style)
   if (endpoints.length > 1 && !chain) {
-    configs.push(buildBestPingXrayConfig(endpoints, settings, useFragment, useNoise));
+    configs.push(buildBestPingXrayConfig(endpoints, settings, runtime));
   }
 
   return configs;

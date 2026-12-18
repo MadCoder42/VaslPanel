@@ -1,9 +1,12 @@
 import {
   APP_NAME,
+  CIPHER_SUITES_PRESETS,
   DEFAULT_DOH_UPSTREAM,
   DEFAULT_NAT64_PREFIX,
   DEFAULT_SANCTIONED_DOMAINS,
   DEFAULT_WARP_ENDPOINTS,
+  DIAL_MODE_PRESETS,
+  FINAL_MASK_PRESETS,
   SETTINGS_SCHEMA_VERSION,
 } from './constants';
 import type { Env, PanelSettings } from './types';
@@ -75,6 +78,19 @@ export function createDefaultSettings(
     socks5Proxy: '',
     httpProxy: '',
     chainProxyUri: '',
+    antiDpiTls: {
+      fingerprint: '',
+      cipherSuitesEnabled: false,
+      cipherSuites: CIPHER_SUITES_PRESETS[0].value,
+    },
+    finalMask: {
+      enabled: false,
+      rawJson: FINAL_MASK_PRESETS[0].value,
+    },
+    dialMode: {
+      enabled: true,
+      mode: 'Decoy222.auto.chatgpt.com',
+    },
     fragment: {
       enabled: true,
       packets: 'tlshello',
@@ -158,6 +174,18 @@ export function mergeSettings(
   return {
     ...base,
     ...patch,
+    antiDpiTls: {
+      ...base.antiDpiTls,
+      ...(patch.antiDpiTls ?? {}),
+    },
+    finalMask: {
+      ...base.finalMask,
+      ...(patch.finalMask ?? {}),
+    },
+    dialMode: {
+      ...base.dialMode,
+      ...(patch.dialMode ?? {}),
+    },
     fragment: {
       ...base.fragment,
       ...(patch.fragment ?? {}),

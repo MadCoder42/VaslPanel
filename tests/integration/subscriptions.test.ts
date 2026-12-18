@@ -1,7 +1,12 @@
 import yaml from 'js-yaml';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { base64ToBytes } from '../../src/auth/crypto';
-import { KV_KEYS } from '../../src/shared/constants';
+import {
+  CIPHER_SUITES_PRESETS,
+  DIAL_MODE_PRESETS,
+  FINAL_MASK_PRESETS,
+  KV_KEYS,
+} from '../../src/shared/constants';
 import { createDefaultSettings } from '../../src/shared/defaults';
 import type { Env, PanelSettings } from '../../src/shared/types';
 import worker from '../../src/worker';
@@ -85,25 +90,39 @@ describe('Subscription Router & User-Agent Auto-Detection Integration', () => {
     expect(decoded).toContain('trojan://');
   });
 
-  it('serves explicit core endpoints (/normal, /xray, /fragment, /singbox, /clash) and 404 for unknown', async () => {
+  it('serves explicit core endpoints (/normal, /xray, /anti-dpi, /sni-spoof, /singbox, /clash) and returns 404 for /fragment and unknown', async () => {
     const xrayRes = await fetchSub('/my-secret-sub/xray');
     expect(xrayRes.status).toBe(200);
     assertStandardSubscriptionHeaders(xrayRes, 'config.json');
     const xrayJson = (await xrayRes.json()) as Record<string, any>[];
     expect(Array.isArray(xrayJson)).toBe(true);
     expect(xrayJson.length).toBeGreaterThan(1);
-    expect(xrayJson[0].remarks).not.toContain('(Fragment)');
+    expect(xrayJson[0].remarks).not.toContain('(Anti-DPI)');
     expect(xrayJson[0].outbounds.some((o: any) => o.tag === 'fragment')).toBe(false);
     expect(xrayJson[xrayJson.length - 1].routing.balancers[0].tag).toBe('best-ping');
 
-    const fragRes = await fetchSub('/my-secret-sub/fragment');
-    expect(fragRes.status).toBe(200);
-    assertStandardSubscriptionHeaders(fragRes, 'config.json');
-    const fragJson = (await fragRes.json()) as Record<string, any>[];
-    expect(Array.isArray(fragJson)).toBe(true);
-    expect(fragJson.length).toBeGreaterThan(1);
-    expect(fragJson[0].remarks).toContain('(Fragment)');
-    expect(fragJson[0].outbounds.some((o: any) => o.tag === 'fragment')).toBe(true);
+    const legacyFragRes = await fetchSub('/my-secret-sub/fragment');
+    expect(legacyFragRes.status).toBe(404);
+
+    const antiDpiRes = await fetchSub('/my-secret-sub/anti-dpi');
+    expect(antiDpiRes.status).toBe(200);
+    assertStandardSubscriptionHeaders(antiDpiRes, 'config.json');
+    const antiDpiJson = (await antiDpiRes.json()) as Record<string, any>[];
+    expect(Array.isArray(antiDpiJson)).toBe(true);
+    expect(antiDpiJson.length).toBeGreaterThan(1);
+    expect(antiDpiJson[0].remarks).toContain('(Anti-DPI)');
+    expect(antiDpiJson[0].outbounds.some((o: any) => o.tag === 'fragment')).toBe(true);
+
+    const sniSpoofRes = await fetchSub('/my-secret-sub/sni-spoof');
+    expect(sniSpoofRes.status).toBe(200);
+    assertStandardSubscriptionHeaders(sniSpoofRes, 'config.json');
+    const sniSpoofJson = (await sniSpoofRes.json()) as Record<string, any>[];
+    expect(Array.isArray(sniSpoofJson)).toBe(true);
+    expect(sniSpoofJson.length).toBeGreaterThan(1);
+    expect(sniSpoofJson[0].remarks).toContain('(SNI-Spoof)');
+    expect(sniSpoofJson[0].outbounds.some((o: any) => o.tag === 'fragment')).toBe(false);
+    const defaultSniSpoofProxy = sniSpoofJson[0].outbounds.find((o: any) => o.tag === 'proxy');
+    expect(defaultSniSpoofProxy.streamSettings.sockopt.dialMode).toBe('Decoy222.auto.chatgpt.com');
 
     const sbRes = await fetchSub('/my-secret-sub/singbox');
     expect(sbRes.status).toBe(200);
@@ -119,6 +138,84 @@ describe('Subscription Router & User-Agent Auto-Detection Integration', () => {
 
     const unknownRes = await fetchSub('/my-secret-sub/nonexistent');
     expect(unknownRes.status).toBe(404);
+  });
+
+  it('isolates Anti-DPI settings on /anti-dpi, dialMode on /sni-spoof, and leaves /xray, /singbox, /clash, and /normal unaffected', async () => {
+    settings.fragment.enabled = true;
+    settings.antiDpiTls = {
+      fingerprint: 'unsafe',
+      cipherSuitesEnabled: true,
+      cipherSuites: CIPHER_SUITES_PRESETS[1].value,
+    };
+    settings.finalMask = {
+      enabled: true,
+      rawJson: FINAL_MASK_PRESETS[0].value,
+    };
+    settings.dialMode = {
+      enabled: true,
+      mode: DIAL_MODE_PRESETS[2].value,
+    };
+    await kv.put(KV_KEYS.SETTINGS, JSON.stringify(settings));
+
+    const antiDpiRes = await fetchSub('/my-secret-sub/anti-dpi');
+    expect(antiDpiRes.status).toBe(200);
+    const antiDpiJson = (await antiDpiRes.json()) as Record<string, any>[];
+    expect(antiDpiJson[0].remarks).toContain('(Anti-DPI)');
+    expect(antiDpiJson[0].outbounds.some((o: any) => o.tag === 'fragment')).toBe(false);
+    const antiDpiProxy = antiDpiJson[0].outbounds.find((o: any) => o.tag === 'proxy');
+    expect(antiDpiProxy.streamSettings.tlsSettings.fingerprint).toBe('unsafe');
+    expect(antiDpiProxy.streamSettings.tlsSettings.cipherSuites).toBe(CIPHER_SUITES_PRESETS[1].value);
+    expect(antiDpiProxy.streamSettings.finalmask).toEqual(JSON.parse(FINAL_MASK_PRESETS[0].value));
+    expect(antiDpiProxy.streamSettings.sockopt.dialMode).toBeUndefined();
+    expect(antiDpiProxy.streamSettings.sockopt.dialerProxy).toBeUndefined();
+
+    // /sni-spoof has dialMode only, independent of Anti-DPI settings
+    const sniSpoofRes = await fetchSub('/my-secret-sub/sni-spoof');
+    expect(sniSpoofRes.status).toBe(200);
+    const sniSpoofJson = (await sniSpoofRes.json()) as Record<string, any>[];
+    expect(sniSpoofJson[0].remarks).toContain('(SNI-Spoof)');
+    expect(sniSpoofJson[0].outbounds.some((o: any) => o.tag === 'fragment')).toBe(false);
+    const sniSpoofProxy = sniSpoofJson[0].outbounds.find((o: any) => o.tag === 'proxy');
+    expect(sniSpoofProxy.streamSettings.sockopt.dialMode).toBe(DIAL_MODE_PRESETS[2].value);
+    expect(sniSpoofProxy.streamSettings.finalmask).toBeUndefined();
+    expect(sniSpoofProxy.streamSettings.tlsSettings.fingerprint).toBe(settings.fingerprint);
+    expect(sniSpoofProxy.streamSettings.tlsSettings.cipherSuites).toBeUndefined();
+
+    // /xray unaffected
+    const xrayRes = await fetchSub('/my-secret-sub/xray');
+    expect(xrayRes.status).toBe(200);
+    const xrayJson = (await xrayRes.json()) as Record<string, any>[];
+    const xrayProxy = xrayJson[0].outbounds.find((o: any) => o.tag === 'proxy');
+    expect(xrayProxy.streamSettings.tlsSettings.fingerprint).toBe(settings.fingerprint);
+    expect(xrayProxy.streamSettings.tlsSettings.cipherSuites).toBeUndefined();
+    expect(xrayProxy.streamSettings.finalmask).toBeUndefined();
+    expect(xrayProxy.streamSettings.sockopt.dialMode).toBeUndefined();
+
+    // /singbox unaffected
+    const sbRes = await fetchSub('/my-secret-sub/singbox');
+    expect(sbRes.status).toBe(200);
+    const sbText = await sbRes.text();
+    expect(sbText).not.toContain('finalmask');
+    expect(sbText).not.toContain('cipherSuites');
+    expect(sbText).not.toContain('dialMode');
+    expect(sbText).not.toContain('"unsafe"');
+
+    // /clash unaffected
+    const clashRes = await fetchSub('/my-secret-sub/clash');
+    expect(clashRes.status).toBe(200);
+    const clashText = await clashRes.text();
+    expect(clashText).not.toContain('finalmask');
+    expect(clashText).not.toContain('cipherSuites');
+    expect(clashText).not.toContain('dialMode');
+    expect(clashText).not.toContain('client-fingerprint: unsafe');
+
+    // /normal unaffected
+    const normRes = await fetchSub('/my-secret-sub/normal');
+    expect(normRes.status).toBe(200);
+    const decoded = new TextDecoder().decode(base64ToBytes(await normRes.text()));
+    expect(decoded).not.toContain('fp=unsafe');
+    expect(decoded).not.toContain('finalmask');
+    expect(decoded).not.toContain('dialMode');
   });
 
   it('serves WARP endpoints for all 5 cores (wg, amnezia, xray, singbox, clash) and returns 400 if WARP unconfigured', async () => {

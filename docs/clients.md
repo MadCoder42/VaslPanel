@@ -10,12 +10,12 @@ Vasl Panel generates ready-to-import subscriptions and WARP/AmneziaWG profiles f
 
 | Client App | Platform | Recommended Subscription URL | Notes |
 | --- | --- | --- | --- |
-| **v2rayNG** | Android | `auto`, `normal`, `fragment`, or `warpXray` | Supports Fragment, Noise, Mux, and Xray JSON subscriptions. |
-| **v2rayN** | Windows / Linux / macOS | `auto`, `normal`, `xray`, `fragment`, or `warpXray` | Switch core to Xray-core or Sing-box inside v2rayN. |
-| **Hiddify** | Android / iOS / Windows / macOS / Linux | `auto`, `singbox`, or `warpSingbox` | Auto-detects Sing-box / Clash / Fragment features via User-Agent. |
+| **v2rayNG** | Android | `auto`, `normal`, `antiDpi`, `sniSpoof`, or `warpXray` | Supports Xray Anti-DPI (`fragment`, `finalmask`, `noise`, `mux`), `unsafe` fingerprint, `cipherSuites`, and dedicated `SNI-Spoof` `dialMode`. |
+| **v2rayN** | Windows / Linux / macOS | `auto`, `normal`, `xray`, `antiDpi`, or `warpXray` | Switch core to Xray-core or Sing-box inside v2rayN. |
+| **Hiddify** | Android / iOS / Windows / macOS / Linux | `auto`, `singbox`, or `warpSingbox` | Auto-detects Sing-box / Clash features via User-Agent. |
 | **Sing-box (SFA / SFI / SFM)** | Android / iOS / macOS | `singbox` or `warpSingbox` | Full JSON profile with DNS, routing rules, FakeDNS, and WARP. |
 | **Clash Verge Rev / FlClash / Mihomo** | Windows / macOS / Linux / Android | `clash` or `warpClash` | Mihomo (Clash Meta) YAML with rule providers and WireGuard/WARP support. |
-| **Streisand** | iOS / macOS | `auto`, `normal`, `fragment`, or `warpXray` | Native iOS client with Xray Fragment & Noise support. |
+| **Streisand** | iOS / macOS | `auto`, `normal`, `antiDpi`, or `warpXray` | Native iOS client with Xray Fragment & Noise support. |
 | **Shadowrocket** | iOS | `auto` or `normal` | Base64 VLESS/Trojan URI subscription; supports auto-update headers. |
 | **AmneziaVPN / AmneziaWG** | Android / iOS / Windows / macOS / Linux | `warpAmnezia` | WARP Pro `.conf` with AmneziaWG obfuscation (`Jc`, `Jmin`, `Jmax`, `S1`, `S2`, `H1–H4`). |
 | **WireGuard (Official)** | Android / iOS / Windows / macOS / Linux | `warpWireguard` | Standard WireGuard `.conf` profile (without AmneziaWG junk headers). |
@@ -26,18 +26,18 @@ Vasl Panel generates ready-to-import subscriptions and WARP/AmneziaWG profiles f
 
 1. Open **v2rayNG** → tap the menu (`☰`) → **Subscription group setting**.
 2. Tap **`+`** to add a new subscription.
-3. Give it a remark (e.g., `Vasl Panel`) and paste your **`auto`**, **`normal`**, or **`fragment`** subscription URL.
+3. Give it a remark (e.g., `Vasl Panel`) and paste your **`auto`**, **`normal`**, or **`antiDpi`** (`/<subPath>/anti-dpi`) subscription URL.
 4. Return to the main screen, tap the top-right **`⋮`** menu → **Update subscription**.
 5. Select a node (or run **Real delay all configuration** to pick the fastest Clean IP) and tap the **Connect (V)** button.
 
-> **Tip for Fragment / Anti-DPI:** If normal TLS handshakes are throttled on your ISP, import the **`fragment`** subscription URL (or enable Fragment in Vasl Panel → Anti-DPI). Make sure you are running v2rayNG v1.8.19+ with Xray-core 1.8.8+.
+> **Tip for Anti-DPI / SNI-Spoof:** If normal TLS handshakes are throttled on your ISP, import the **`antiDpi`** (`/<subPath>/anti-dpi`) subscription URL (replacing legacy `/fragment`) or the dedicated **`sniSpoof`** (`/<subPath>/sni-spoof`) subscription URL. In Vasl Panel → **Anti-DPI**, you can configure legacy Fragment, **`dialMode` (`SNI-Spoof`)** (enabled by default as `Decoy222.auto.chatgpt.com`; presets: `oob.0`, `oob.0,0`, `ttl.10`, `Decoy222.auto.chatgpt.com` — applies only to `/sni-spoof`), Xray **`finalMask`** (`tlshello-0-len`, `tlshello`, `udp-noise`, `merge` — automatically suppresses legacy Fragment to avoid double-fragmentation), and **`unsafe`** fingerprint with **`cipherSuites`** (`semi-python`, `real-firefox`). Standard `/xray`, `/singbox`, `/clash`, and `/normal` endpoints remain unaffected. Make sure you are running v2rayNG v1.8.19+ (Xray-core 1.8.8+) or a compatible Xray client for advanced Anti-DPI and SNI-Spoof fields.
 
 ---
 
 ## 2. v2rayN (Windows / macOS / Linux)
 
 1. Open **v2rayN** → go to **Subscription group** → **Subscription group settings**.
-2. Click **Add**, enter a remark, and paste your **`normal`**, **`xray`**, **`fragment`**, or **`warpXray`** URL.
+2. Click **Add**, enter a remark, and paste your **`normal`**, **`xray`**, **`antiDpi`**, or **`warpXray`** URL.
 3. Click **Confirm**, then press **Update subscription (with proxy / without proxy)** from the top menu.
 4. Press `Ctrl+A` → `Ctrl+R` to test real ping across all generated Clean IP + port combinations.
 5. Select the lowest-latency server, press `Enter`, and enable **System Proxy** or **Tun Mode** at the bottom bar.
@@ -79,9 +79,9 @@ Vasl Panel generates ready-to-import subscriptions and WARP/AmneziaWG profiles f
 ## 6. Streisand (iOS / macOS)
 
 1. Open **Streisand** and tap **`+`** in the top-right corner.
-2. Select **Import from Clipboard** (using your **`auto`**, **`normal`**, **`fragment`**, or **`warpXray`** URL) or **Scan QR Code**.
+2. Select **Import from Clipboard** (using your **`auto`**, **`normal`**, **`antiDpi`**, or **`warpXray`** URL) or **Scan QR Code**.
 3. Open the newly created subscription group to view all VLESS/Trojan nodes and latency stats.
-4. For Fragment profiles, verify **Settings → Xray Core** is selected.
+4. For Anti-DPI profiles, verify **Settings → Xray Core** is selected.
 5. Tap the main toggle button to connect and allow the iOS VPN configuration prompt.
 
 ---

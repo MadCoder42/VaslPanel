@@ -184,6 +184,44 @@ export const fa: Translations = {
   dpiMuxDesc: 'ترکیب چندین جریان TCP در تعداد کمتری اتصال (در Xray و Sing-box).',
   dpiMuxConcurrency: 'تعداد همزمانی (Concurrency)',
   dpiMuxConcurrencyHint: 'تعداد جریان همزمان در هر اتصال (۱ تا ۱۲۸، معمولاً ۸).',
+  dpiTlsCard: 'فینگرپرینت TLS و Cipher Suites (Anti-DPI)',
+  dpiTlsCardDesc:
+    'تغییر اثر انگشت TLS در لینک /anti-dpi و ارسال لیست سفارشی Cipher Suites با حالت unsafe در Go crypto/tls.',
+  dpiTlsFingerprint: 'فینگرپرینت TLS مخصوص Anti-DPI',
+  dpiTlsFingerprintHint:
+    'روی «ارث‌بری از پروتکل‌ها» بگذارید تا از تنظیمات صفحه پروتکل‌ها استفاده شود، یا برای Cipher Suites گزینه unsafe را انتخاب کنید.',
+  dpiTlsFingerprintInherit: 'ارث‌بری از صفحه پروتکل‌ها',
+  dpiTlsFingerprintUnsafe: 'unsafe (Go crypto/tls — Cipher Suites)',
+  dpiCipherSuitesEnable: 'فعال‌سازی Cipher Suites سفارشی',
+  dpiCipherSuitesDesc:
+    'ارسال لیست سفارشی cipherSuites (جداشده با دونقطه) در تنظیمات TLS هسته Xray. با فعال‌سازی، فینگرپرینت به‌صورت خودکار روی unsafe تنظیم می‌شود.',
+  dpiCipherSuitesPresets: 'پیش‌تنظیم‌های Cipher Suites',
+  dpiCipherSuitesLabel: 'لیست Cipher Suites',
+  dpiCipherSuitesHint:
+    'نام‌های استاندارد Go TLS جداشده با دونقطه (فقط زمانی که فینگرپرینت روی unsafe باشد اعمال می‌شود).',
+  dpiCipherSuitesPlaceholder:
+    'TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384:TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384',
+  dpiFinalMaskCard: 'تنظیمات Xray finalMask',
+  dpiFinalMaskCardDesc:
+    'افزودن آبجکت خام streamSettings.finalmask (شامل fragment، نویز UDP و merge) به خروجی‌های /anti-dpi.',
+  dpiFinalMaskEnable: 'فعال‌سازی finalMask',
+  dpiFinalMaskDesc: 'تزریق streamSettings.finalmask در کانفیگ‌های Xray مسیر /anti-dpi.',
+  dpiFinalMaskOverrideTitle: 'فرگمنت قدیمی به‌صورت خودکار غیرفعال می‌شود',
+  dpiFinalMaskOverrideBody:
+    'در زمان فعال بودن finalMask، برای جلوگیری از دو بار فرگمنت شدن، فرگمنت قدیمی (dialerProxy: "fragment") در اشتراک /anti-dpi به‌صورت خودکار نادیده گرفته می‌شود.',
+  dpiFinalMaskPresets: 'پیش‌تنظیم‌های finalMask',
+  dpiFinalMaskJsonLabel: 'کد JSON مربوط به finalMask',
+  dpiFinalMaskJsonHint: 'باید یک آبجکت JSON معتبر باشد (مثلاً {"tcp": [...]} یا {"udp": [...]}).',
+  dpiDialModeCard: 'تنظیم Sockopt dialMode (SNI-Spoof)',
+  dpiDialModeCardDesc:
+    'تعیین مقدار streamSettings.sockopt.dialMode در اشتراک اختصاصی SNI-Spoof (/sni-spoof)، کاملاً مستقل از Anti-DPI.',
+  dpiDialModeEnable: 'فعال‌سازی dialMode',
+  dpiDialModeDesc: 'افزودن sockopt.dialMode به کانفیگ‌های Xray مسیر SNI-Spoof (/sni-spoof).',
+  dpiDialModePresets: 'پیش‌تنظیم‌های dialMode',
+  dpiDialModeLabel: 'مقدار dialMode',
+  dpiDialModeHint:
+    'یک مقدار تک‌خطی dialMode برای Xray (مثلاً Decoy222.auto.chatgpt.com، oob.0، oob.0,0، ttl.10).',
+  dpiDialModePlaceholder: 'Decoy222.auto.chatgpt.com',
 
   // WARP & WARP Pro Page
   warpTitle: 'وارپ، WoW و وارپ پرو (AmneziaWG)',
@@ -297,8 +335,12 @@ export const fa: Translations = {
   subNormalDesc: 'لینک‌های VLESS و Trojan مناسب v2rayNG، v2rayN، Streisand و Shadowrocket.',
   subXrayName: 'کانفیگ کامل Xray JSON',
   subXrayDesc: 'پیکربندی کامل Xray همراه با قوانین مسیریابی، DNS و پروکسی زنجیره‌ای.',
-  subFragmentName: 'کانفیگ Xray فرگمنت (ضد فیلتر)',
-  subFragmentDesc: 'فایل JSON کامل Xray با فعال‌سازی TLS Fragment، Noise و Mux.',
+  subAntiDpiName: 'کانفیگ Xray ضد فیلتر (Anti-DPI)',
+  subAntiDpiDesc:
+    'فایل JSON کامل Xray با پشتیبانی از Fragment، finalMask، فینگرپرینت unsafe، Cipher Suites، Noise و Mux.',
+  subSniSpoofName: 'SNI-Spoof',
+  subSniSpoofDesc:
+    'اشتراک اختصاصی Xray JSON با تنظیم sockopt dialMode (جعل SNI)، کاملاً مستقل از اشتراک Anti-DPI.',
   subSingboxName: 'کانفیگ Sing-box JSON',
   subSingboxDesc: 'پروفایل کامل Sing-box مناسب Hiddify، SFA، SFI و Nekobox.',
   subClashName: 'کانفیگ Clash Meta / Mihomo YAML',

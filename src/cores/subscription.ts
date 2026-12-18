@@ -52,7 +52,8 @@ export function buildSubscriptionUrls(
     xray: `${base}/xray`,
     singbox: `${base}/singbox`,
     clash: `${base}/clash`,
-    fragment: `${base}/fragment`,
+    antiDpi: `${base}/anti-dpi`,
+    sniSpoof: `${base}/sni-spoof`,
     warpXray: `${base}/warp?core=xray`,
     warpSingbox: `${base}/warp?core=singbox`,
     warpClash: `${base}/warp?core=clash`,
@@ -96,7 +97,8 @@ export function handleSubscriptionRequest(
     cleanSuffix === 'xray' ||
     cleanSuffix === 'singbox' ||
     cleanSuffix === 'clash' ||
-    cleanSuffix === 'fragment' ||
+    cleanSuffix === 'anti-dpi' ||
+    cleanSuffix === 'sni-spoof' ||
     cleanSuffix === 'warp'
   ) {
     mode = cleanSuffix;
@@ -119,7 +121,7 @@ export function handleSubscriptionRequest(
 
     if (mode === 'xray') {
       const body = JSON.stringify(
-        generateXrayConfigs(settings, host, { forceFragment: false }),
+        generateXrayConfigs(settings, host, { antiDpi: false }),
         null,
         2,
       );
@@ -133,9 +135,25 @@ export function handleSubscriptionRequest(
       });
     }
 
-    if (mode === 'fragment') {
+    if (mode === 'anti-dpi') {
       const body = JSON.stringify(
-        generateXrayConfigs(settings, host, { forceFragment: true }),
+        generateXrayConfigs(settings, host, { antiDpi: true }),
+        null,
+        2,
+      );
+      return new Response(body, {
+        status: 200,
+        headers: buildSubscriptionHeaders(
+          settings,
+          'application/json; charset=utf-8',
+          'config.json',
+        ),
+      });
+    }
+
+    if (mode === 'sni-spoof') {
+      const body = JSON.stringify(
+        generateXrayConfigs(settings, host, { sniSpoof: true }),
         null,
         2,
       );

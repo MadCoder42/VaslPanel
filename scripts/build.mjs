@@ -26,9 +26,9 @@ const buildPagesTarget = target === 'all' || target === 'pages';
 const IDENT_FIRST = 'abcdefghijklmnopqrstuvwxyz';
 const IDENT_REST = 'abcdefghijklmnopqrstuvwxyz0123456789';
 const SENSITIVE_PROP_RE =
-  /vless|trojan|proxyip|v2ray|hiddify|amnezia|websocketpair|sec-websocket-protocol|_0x/i;
+  /vless|trojan|proxyip|v2ray|hiddify|amnezia|websocketpair|sec-websocket-protocol|finalmask|ciphersuites|dialmode|tlshello|antidpi|anti-dpi|snispoof|sni-spoof|_0x/i;
 const SENSITIVE_AUDIT_RE =
-  /vless|trojan|proxyip|v2rayng|hiddify|amnezia|sec-websocket-protocol|websocketpair|_0x/i;
+  /vless|trojan|proxyip|v2rayng|hiddify|amnezia|sec-websocket-protocol|websocketpair|finalmask|ciphersuites|dialmode|tlshello|antidpi|anti-dpi|snispoof|sni-spoof|_0x/i;
 
 function randomIdent(used = new Set(), minLen = 6, maxLen = 9) {
   for (let attempt = 0; attempt < 100; attempt++) {
@@ -286,7 +286,11 @@ function applyXorStringVault(jsCode, { isModule = false } = {}) {
         if (node.optional && opStart > node.start && jsCode[opStart - 1] === '?') {
           opStart--;
         }
-        const objSpans = collectChildEdits(node.object, node);
+        const objEdit = rewriteNode(node.object, node);
+        const objSpans =
+          objEdit !== null
+            ? [{ start: node.object.start, end: node.object.end, text: objEdit }]
+            : [];
         const objText = applySpans(jsCode.slice(node.start, opStart), node.start, objSpans);
         const ref = intern(node.property.name);
         return `${objText}${node.optional ? '?.[' : '['}${ref}]`;

@@ -15,7 +15,7 @@ export type NoiseType = 'rand' | 'base64' | 'str';
 export type NoiseApplyTo = 'ip' | 'ipv4' | 'ipv6';
 export type CamouflageMode = 'template' | 'reverse-proxy';
 export type CamouflageTemplate = 'blog' | 'maintenance' | 'nginx';
-export type SubscriptionCore = 'normal' | 'xray' | 'singbox' | 'clash' | 'fragment' | 'warp';
+export type SubscriptionCore = 'normal' | 'xray' | 'singbox' | 'clash' | 'anti-dpi' | 'sni-spoof' | 'warp';
 export type WarpOutputCore = 'xray' | 'singbox' | 'clash' | 'wg' | 'amnezia';
 export type AntiSanctionMode = 'direct-dns' | 'proxy';
 
@@ -67,6 +67,24 @@ export interface WarpConfig {
   secondaryAccount: WarpAccount | null;
   wowEnabled: boolean;
   pro: WarpProConfig;
+}
+
+export type AntiDpiFingerprintType = '' | 'unsafe' | FingerprintType;
+
+export interface AntiDpiTlsConfig {
+  fingerprint: AntiDpiFingerprintType;
+  cipherSuitesEnabled: boolean;
+  cipherSuites: string;
+}
+
+export interface FinalMaskConfig {
+  enabled: boolean;
+  rawJson: string;
+}
+
+export interface DialModeConfig {
+  enabled: boolean;
+  mode: string;
 }
 
 export interface FragmentConfig {
@@ -161,6 +179,9 @@ export interface PanelSettings {
   // Client-side chain proxy
   chainProxyUri: string;
   // Anti-DPI
+  antiDpiTls: AntiDpiTlsConfig;
+  finalMask: FinalMaskConfig;
+  dialMode: DialModeConfig;
   fragment: FragmentConfig;
   noise: NoiseConfig;
   mux: MuxConfig;
@@ -228,7 +249,8 @@ export interface SubscriptionUrls {
   xray: string;
   singbox: string;
   clash: string;
-  fragment: string;
+  antiDpi: string;
+  sniSpoof: string;
   warpXray: string;
   warpSingbox: string;
   warpClash: string;

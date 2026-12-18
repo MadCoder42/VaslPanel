@@ -182,6 +182,44 @@ export const en = {
   dpiMuxDesc: 'Multiplex multiple TCP streams over fewer connections (Xray/Sing-box).',
   dpiMuxConcurrency: 'Mux Concurrency',
   dpiMuxConcurrencyHint: 'Number of concurrent streams per connection (1–128, typical: 8).',
+  dpiTlsCard: 'TLS Fingerprint & Cipher Suites (Anti-DPI)',
+  dpiTlsCardDesc:
+    'Override the uTLS ClientHello fingerprint on /anti-dpi configs and customize Go crypto/tls cipher suites when set to unsafe.',
+  dpiTlsFingerprint: 'Anti-DPI TLS Fingerprint',
+  dpiTlsFingerprintHint:
+    'Leave on Inherit to use the Protocols page fingerprint, or choose unsafe to send custom Cipher Suites.',
+  dpiTlsFingerprintInherit: 'Inherit from Protocols',
+  dpiTlsFingerprintUnsafe: 'unsafe (Go crypto/tls — Cipher Suites)',
+  dpiCipherSuitesEnable: 'Enable Custom Cipher Suites',
+  dpiCipherSuitesDesc:
+    'Sends a custom colon-separated cipherSuites list in Xray TLS settings. Automatically switches the Anti-DPI fingerprint to unsafe when enabled.',
+  dpiCipherSuitesPresets: 'Cipher Suite Presets',
+  dpiCipherSuitesLabel: 'Cipher Suites List',
+  dpiCipherSuitesHint:
+    'Colon-separated Go TLS cipher suite names (applied only when fingerprint is unsafe).',
+  dpiCipherSuitesPlaceholder:
+    'TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384:TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384',
+  dpiFinalMaskCard: 'Xray finalMask',
+  dpiFinalMaskCardDesc:
+    'Attach a raw Xray streamSettings.finalmask JSON object (TCP fragment, UDP noise, merge) to /anti-dpi outbounds.',
+  dpiFinalMaskEnable: 'Enable finalMask',
+  dpiFinalMaskDesc: 'Injects streamSettings.finalmask into generated Xray /anti-dpi configs.',
+  dpiFinalMaskOverrideTitle: 'Legacy Fragment Automatically Skipped',
+  dpiFinalMaskOverrideBody:
+    'Legacy Fragment (dialerProxy: "fragment") is automatically skipped on the /anti-dpi subscription while finalMask is active to prevent double-fragmentation.',
+  dpiFinalMaskPresets: 'finalMask Presets',
+  dpiFinalMaskJsonLabel: 'finalMask JSON',
+  dpiFinalMaskJsonHint: 'Must be a valid JSON object (e.g., {"tcp": [...]} or {"udp": [...]}).',
+  dpiDialModeCard: 'Sockopt dialMode (SNI-Spoof)',
+  dpiDialModeCardDesc:
+    'Set streamSettings.sockopt.dialMode on the dedicated SNI-Spoof (/sni-spoof) subscription, independent of Anti-DPI.',
+  dpiDialModeEnable: 'Enable dialMode',
+  dpiDialModeDesc: 'Adds sockopt.dialMode to generated Xray SNI-Spoof (/sni-spoof) configs.',
+  dpiDialModePresets: 'dialMode Presets',
+  dpiDialModeLabel: 'dialMode Value',
+  dpiDialModeHint:
+    'Single-line Xray dialMode value (e.g., Decoy222.auto.chatgpt.com, oob.0, oob.0,0, ttl.10).',
+  dpiDialModePlaceholder: 'Decoy222.auto.chatgpt.com',
 
   // WARP & WARP Pro Page
   warpTitle: 'WARP, WoW & WARP Pro (AmneziaWG)',
@@ -295,8 +333,12 @@ export const en = {
   subNormalDesc: 'VLESS & Trojan share links for v2rayNG, v2rayN, Streisand, Shadowrocket.',
   subXrayName: 'Xray-core JSON',
   subXrayDesc: 'Full Xray configuration with routing rules, DNS, and optional Chain Proxy.',
-  subFragmentName: 'Xray Fragment (Anti-DPI)',
-  subFragmentDesc: 'Xray JSON with TLS Fragment, Noise, and Mux dialer enabled.',
+  subAntiDpiName: 'Xray Anti-DPI (Fragment / finalMask)',
+  subAntiDpiDesc:
+    'Xray JSON with TLS Fragment, finalMask, unsafe Fingerprint, Cipher Suites, Noise, and Mux.',
+  subSniSpoofName: 'SNI-Spoof',
+  subSniSpoofDesc:
+    'Dedicated Xray JSON subscription with sockopt dialMode (SNI spoofing), independent of Anti-DPI.',
   subSingboxName: 'Sing-box JSON',
   subSingboxDesc: 'Complete Sing-box profile for Hiddify, SFA, SFI, and Nekobox.',
   subClashName: 'Clash Meta / Mihomo YAML',

@@ -10,16 +10,26 @@ import {
   verifySessionToken,
 } from '../../src/auth/crypto';
 import {
+  CIPHER_SUITES_PRESETS,
+  DIAL_MODE_PRESETS,
+  FINAL_MASK_PRESETS,
+} from '../../src/shared/constants';
+import {
   createDefaultSettings,
   getEffectiveSanctionDomains,
   mergeSettings,
 } from '../../src/shared/defaults';
+import type { PanelSettings } from '../../src/shared/types';
 import { isValidDnsServer, validateSettings } from '../../src/shared/validators';
 
 describe('Validators & WebCrypto Auth', () => {
   describe('validateSettings', () => {
-    it('accepts valid default settings with zero errors', () => {
+    it('accepts valid default settings with zero errors (with dialMode enabled by default for SNI-Spoof)', () => {
       const settings = createDefaultSettings();
+      expect(settings.dialMode).toEqual({
+        enabled: true,
+        mode: 'Decoy222.auto.chatgpt.com',
+      });
       expect(validateSettings(settings)).toEqual({});
     });
 
@@ -133,6 +143,103 @@ describe('Validators & WebCrypto Auth', () => {
 
       merged.antiSanction.enabled = false;
       expect(getEffectiveSanctionDomains(merged)).toEqual([]);
+    });
+
+    it('rejects invalid Anti-DPI fields (cipherSuites without unsafe, malformed cipherSuites, invalid finalMask JSON, empty/multiline dialMode)', () => {
+      const settings = createDefaultSettings();
+      settings.antiDpiTls = {
+        fingerprint: 'chrome',
+        cipherSuitesEnabled: true,
+        cipherSuites: 'not valid cipher suite!',
+      };
+      settings.finalMask = {
+        enabled: true,
+        rawJson: '{invalid json',
+      };
+      settings.dialMode = {
+        enabled: true,
+        mode: 'oob.0\nttl.10',
+      };
+
+      const errors = validateSettings(settings);
+      expect(errors.antiDpiFingerprint).toBeDefined();
+      expect(errors.antiDpiCipherSuites).toBeDefined();
+      expect(errors.finalMaskJson).toBeDefined();
+      expect(errors.dialMode).toBeDefined();
+
+      // Reject JSON array, primitive, and null for finalMask.rawJson
+      for (const badJson of ['[]', '123', '"hello"', 'null', 'true']) {
+        settings.finalMask.rawJson = badJson;
+        expect(validateSettings(settings).finalMaskJson).toBeDefined();
+      }
+
+      // Reject empty/whitespace dialMode.mode
+      settings.dialMode.mode = '   ';
+      expect(validateSettings(settings).dialMode).toBeDefined();
+
+      // Reject empty/malformed cipherSuites even when fingerprint === 'unsafe'
+      settings.antiDpiTls.fingerprint = 'unsafe';
+      for (const badCipher of ['', '   ', 'TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256:bad-value!']) {
+        settings.antiDpiTls.cipherSuites = badCipher;
+        const cipherErrors = validateSettings(settings);
+        expect(cipherErrors.antiDpiFingerprint).toBeUndefined();
+        expect(cipherErrors.antiDpiCipherSuites).toBeDefined();
+      }
+    });
+
+    it('accepts all valid Anti-DPI presets', () => {
+      for (const cs of CIPHER_SUITES_PRESETS) {
+        const settings = createDefaultSettings();
+        settings.antiDpiTls = {
+          fingerprint: 'unsafe',
+          cipherSuitesEnabled: true,
+          cipherSuites: cs.value,
+        };
+        expect(validateSettings(settings)).toEqual({});
+      }
+
+      for (const fm of FINAL_MASK_PRESETS) {
+        const settings = createDefaultSettings();
+        settings.finalMask = {
+          enabled: true,
+          rawJson: fm.value,
+        };
+        expect(validateSettings(settings)).toEqual({});
+      }
+
+      for (const dm of DIAL_MODE_PRESETS) {
+        const settings = createDefaultSettings();
+        settings.dialMode = {
+          enabled: true,
+          mode: dm.value,
+        };
+        expect(validateSettings(settings)).toEqual({});
+      }
+    });
+
+    it('safely merges legacy settings missing antiDpiTls, finalMask, and dialMode', () => {
+      const base = createDefaultSettings();
+      const legacyPatch = {
+        profileTitle: 'Legacy Panel',
+      } as Partial<PanelSettings>;
+
+      const merged = mergeSettings(base, legacyPatch);
+      expect(merged.profileTitle).toBe('Legacy Panel');
+      expect(merged.antiDpiTls).toEqual(base.antiDpiTls);
+      expect(merged.finalMask).toEqual(base.finalMask);
+      expect(merged.dialMode).toEqual(base.dialMode);
+
+      const partialMerged = mergeSettings(base, {
+        antiDpiTls: { fingerprint: 'unsafe' } as PanelSettings['antiDpiTls'],
+        finalMask: { enabled: true } as PanelSettings['finalMask'],
+        dialMode: { enabled: true } as PanelSettings['dialMode'],
+      });
+      expect(partialMerged.antiDpiTls.fingerprint).toBe('unsafe');
+      expect(partialMerged.antiDpiTls.cipherSuites).toBe(base.antiDpiTls.cipherSuites);
+      expect(partialMerged.finalMask.enabled).toBe(true);
+      expect(partialMerged.finalMask.rawJson).toBe(base.finalMask.rawJson);
+      expect(partialMerged.dialMode.enabled).toBe(true);
+      expect(partialMerged.dialMode.mode).toBe(base.dialMode.mode);
     });
   });
 

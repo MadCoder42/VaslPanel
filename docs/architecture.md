@@ -23,7 +23,7 @@ flowchart TD
     Route -- "/dns-query" --> DoH["Private DoH Relay (RFC 8484 -> dns.dohUpstream)"]
     Route -- "/api/*" --> ApiRouter["REST API & Auth / Rate Limiter / Telegram Webhook"]
     ApiRouter --> KV[("PANEL_KV (vasl:settings, vasl:auth, vasl:rl:*)")]
-    Route -- "/<subPath>/*" --> SubEngine["Subscription Generator (UA Auto-Detect / Xray / Sing-box / Clash / Fragment / WARP)"]
+    Route -- "/<subPath>/*" --> SubEngine["Subscription Generator (UA Auto-Detect / Xray / Sing-box / Clash / Anti-DPI / SNI-Spoof / WARP)"]
     Route -- "/<panelPath>*" --> UI["Bilingual Preact SPA (Inline on Worker / ASSETS on Pages)"]
     Route -- "All Other Paths" --> Camo["Camouflage Layer (Built-in Template or Reverse Proxy)"]
 ```

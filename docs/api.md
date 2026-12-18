@@ -167,7 +167,8 @@ Returns all computed subscription and service URLs (`SubscriptionUrls`) for the 
     "xray": "https://cdn.example.com/sub/xray",
     "singbox": "https://cdn.example.com/sub/singbox",
     "clash": "https://cdn.example.com/sub/clash",
-    "fragment": "https://cdn.example.com/sub/fragment",
+    "antiDpi": "https://cdn.example.com/sub/anti-dpi",
+    "sniSpoof": "https://cdn.example.com/sub/sni-spoof",
     "warpXray": "https://cdn.example.com/sub/warp?core=xray",
     "warpSingbox": "https://cdn.example.com/sub/warp?core=singbox",
     "warpClash": "https://cdn.example.com/sub/warp?core=clash",
@@ -199,7 +200,8 @@ Inspects the incoming `User-Agent` header to automatically return the ideal form
 | --- | --- | --- |
 | `GET /<subPath>/normal` | `normal` | Base64-encoded list of `vless://` and `trojan://` share URIs across configured Clean IPs, Clean Domains, and TLS/Non-TLS ports. |
 | `GET /<subPath>/xray` | `xray` | Complete Xray-core JSON configuration with routing rules, DNS, and optional Chain Proxy. |
-| `GET /<subPath>/fragment` | `fragment` | Xray-core JSON configuration with Anti-DPI `fragment`, `noise`, and `mux` dialer settings applied. |
+| `GET /<subPath>/anti-dpi` | `anti-dpi` | Xray-core JSON configuration (`(Anti-DPI)` remarks) with TLS `fragment`, optional `finalmask` (auto-suppresses legacy `fragment` outbound), `unsafe` fingerprint / `cipherSuites`, `noise`, and `mux`. Independent of `dialMode` / `/sni-spoof`. Legacy `/<subPath>/fragment` returns `404`. |
+| `GET /<subPath>/sni-spoof` | `sni-spoof` | Dedicated Xray-core JSON configuration (`(SNI-Spoof)` remarks) with `streamSettings.sockopt.dialMode` (enabled by default as `Decoy222.auto.chatgpt.com`). Independent of Anti-DPI (`fragment`, `finalmask`, `unsafe` fingerprint, and `cipherSuites` are not applied). |
 | `GET /<subPath>/singbox` | `singbox` | Full Sing-box JSON profile (DNS, FakeDNS, geo/custom routing, VLESS/Trojan outbounds, optional Chain Proxy). |
 | `GET /<subPath>/clash` | `clash` | Mihomo (Clash Meta) YAML profile with proxy groups (`Auto`, `Select`), rules, and DNS settings. |
 | `GET /<subPath>/warp?core=<WarpOutputCore>` | `xray` \| `singbox` \| `clash` \| `wg` \| `amnezia` | WARP, WARP Pro (AmneziaWG), and WARP-on-WARP (WoW) profiles in the requested client format. |

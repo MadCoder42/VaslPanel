@@ -105,7 +105,8 @@ export async function handleTelegramWebhook(
       `• Auto: <code>${urls.auto}</code>\n` +
       `• Normal (B64): <code>${urls.normal}</code>\n` +
       `• Xray: <code>${urls.xray}</code>\n` +
-      `• Fragment: <code>${urls.fragment}</code>\n` +
+      `• Anti-DPI: <code>${urls.antiDpi}</code>\n` +
+      `• SNI-Spoof: <code>${urls.sniSpoof}</code>\n` +
       `• Sing-box: <code>${urls.singbox}</code>\n` +
       `• Clash (Mihomo): <code>${urls.clash}</code>\n` +
       `• Private DoH: <code>${urls.doh}</code>`;

@@ -1,4 +1,4 @@
-import type { FingerprintType } from './types';
+import type { AntiDpiFingerprintType, FingerprintType } from './types';
 
 export const APP_NAME = 'Vasl Panel';
 export const APP_VERSION = '1.0.0';
@@ -38,6 +38,155 @@ export const FINGERPRINTS: FingerprintType[] = [
   'edge',
   'randomized',
 ];
+
+export const ANTI_DPI_FINGERPRINTS: readonly AntiDpiFingerprintType[] = [
+  '',
+  'unsafe',
+  ...FINGERPRINTS,
+];
+
+export const CIPHER_SUITES_PRESETS: readonly {
+  id: string;
+  label: string;
+  value: string;
+}[] = [
+  {
+    id: 'semi-python',
+    label: 'semi-python-cipherSuites',
+    value:
+      'TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384:TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384:TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256:TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256:TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256:TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256:TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA:TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA:TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA256:TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA256',
+  },
+  {
+    id: 'real-firefox',
+    label: 'real-firefox-cipherSuites',
+    value:
+      'TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256:TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256:TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256:TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256:TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384:TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384:TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA:TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA:TLS_RSA_WITH_AES_128_GCM_SHA256:TLS_RSA_WITH_AES_256_GCM_SHA384:TLS_RSA_WITH_AES_128_CBC_SHA:TLS_RSA_WITH_AES_256_CBC_SHA',
+  },
+] as const;
+
+export const FINAL_MASK_PRESETS: readonly {
+  id: string;
+  label: string;
+  value: string;
+}[] = [
+  {
+    id: 'tlshello-0-len',
+    label: 'tlshello-0-len (0-104-1-0-0-114-1-1-11)',
+    value: JSON.stringify(
+      {
+        tcp: [
+          {
+            type: 'fragment',
+            settings: {
+              packets: 'tlshello',
+              lengths: ['0', '104', '1'],
+              delays: ['0'],
+              maxSplit: '0',
+            },
+          },
+          {
+            type: 'fragment',
+            settings: {
+              packets: '1-1',
+              lengths: ['114', '1'],
+              delays: ['1'],
+              maxSplit: '11',
+            },
+          },
+        ],
+      },
+      null,
+      2,
+    ),
+  },
+  {
+    id: 'tlshello',
+    label: 'tlshello (6-98-1-0-0-114-1-1-11)',
+    value: JSON.stringify(
+      {
+        tcp: [
+          {
+            type: 'fragment',
+            settings: {
+              packets: 'tlshello',
+              lengths: ['6', '98', '1'],
+              delays: ['0'],
+              maxSplit: '0',
+            },
+          },
+          {
+            type: 'fragment',
+            settings: {
+              packets: '1-1',
+              lengths: ['114', '1'],
+              delays: ['1'],
+              maxSplit: '11',
+            },
+          },
+        ],
+      },
+      null,
+      2,
+    ),
+  },
+  {
+    id: 'udp-noise',
+    label: 'udp-noise (rnd-24-1200-1230)',
+    value: JSON.stringify(
+      {
+        udp: [
+          {
+            type: 'noise',
+            settings: {
+              reset: '28',
+              noise: Array.from({ length: 24 }, () => ({
+                rand: '1200-1230',
+                delay: '10',
+              })),
+            },
+          },
+        ],
+      },
+      null,
+      2,
+    ),
+  },
+  {
+    id: 'merge',
+    label: 'merge',
+    value: JSON.stringify(
+      {
+        tcp: [
+          {
+            type: 'merge',
+            settings: {
+              times: 100,
+              delayMs: 30,
+              maxBytes: 16384,
+            },
+          },
+        ],
+      },
+      null,
+      2,
+    ),
+  },
+] as const;
+
+export const DIAL_MODE_PRESETS: readonly {
+  id: string;
+  label: string;
+  value: string;
+}[] = [
+  { id: 'oob-0', label: 'oob.0', value: 'oob.0' },
+  { id: 'oob-0-0', label: 'oob.0,0', value: 'oob.0,0' },
+  { id: 'ttl-10', label: 'ttl.10', value: 'ttl.10' },
+  {
+    id: 'decoy-chatgpt',
+    label: 'Decoy222.auto.chatgpt.com',
+    value: 'Decoy222.auto.chatgpt.com',
+  },
+] as const;
 
 export const DEFAULT_WARP_ENDPOINTS = [
   '162.159.192.1:2408',

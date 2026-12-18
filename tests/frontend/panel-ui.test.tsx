@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CIPHER_SUITES_PRESETS, FINAL_MASK_PRESETS } from '../../src/shared/constants';
 import { createDefaultSettings } from '../../src/shared/defaults';
 import type {
   PanelSettings,
@@ -39,7 +40,8 @@ function makeSubs(): SubscriptionUrls {
     xray: `${base}/xray`,
     singbox: `${base}/singbox`,
     clash: `${base}/clash`,
-    fragment: `${base}/fragment`,
+    antiDpi: `${base}/anti-dpi`,
+    sniSpoof: `${base}/sni-spoof`,
     warpXray: `${base}/warp?core=xray`,
     warpSingbox: `${base}/warp?core=singbox`,
     warpClash: `${base}/warp?core=clash`,
@@ -316,5 +318,111 @@ describe('Vasl Panel Frontend UI (@testing-library/preact + jsdom)', () => {
     await waitFor(() => {
       expect(screen.queryByText('You have unsaved changes')).toBeNull();
     });
+  });
+
+  it('configures Anti-DPI options (auto-switching to unsafe, finalMask override notice, presets), saves via PUT /api/settings, and shows ANTI-DPI card in Subscriptions', async () => {
+    let currentSettings: PanelSettings = createDefaultSettings();
+    let savedPayload: PanelSettings | null = null;
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      const method = (init?.method || 'GET').toUpperCase();
+
+      if (url === '/api/status') return jsonOk(makeStatus());
+      if (url === '/api/settings' && method === 'GET') return jsonOk(currentSettings);
+      if (url === '/api/settings' && method === 'PUT') {
+        savedPayload = JSON.parse(String(init?.body)) as PanelSettings;
+        currentSettings = savedPayload;
+        return jsonOk(savedPayload);
+      }
+      if (url === '/api/subscriptions/info') return jsonOk(makeSubs());
+      return new Response('Not Found', { status: 404 });
+    });
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByText('System Overview')).toBeTruthy();
+    });
+
+    // Navigate to Anti-DPI tab
+    fireEvent.click(screen.getByRole('button', { name: 'Anti-DPI' }));
+    await waitFor(() => {
+      expect(screen.getByText('Anti-DPI & Obfuscation')).toBeTruthy();
+    });
+
+    // Confirm dialMode (SNI-Spoof) is placed directly below TLS / TCP Fragment and defaults to enabled with Decoy222.auto.chatgpt.com
+    const fragmentHeading = screen.getByText('TLS / TCP Fragment');
+    const dialModeHeading = screen.getByText('Sockopt dialMode (SNI-Spoof)');
+    const noiseHeading = screen.getByText('Packet Noise Injection');
+    expect(
+      fragmentHeading.compareDocumentPosition(dialModeHeading) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      dialModeHeading.compareDocumentPosition(noiseHeading) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    const dialModeLabel = screen.getByText('Enable dialMode');
+    const dialModeSwitch = dialModeLabel.closest('label')!.querySelector('button[role="switch"]')!;
+    expect(dialModeSwitch.getAttribute('aria-checked')).toBe('true');
+    const dialModeInput = screen.getByPlaceholderText('Decoy222.auto.chatgpt.com') as HTMLInputElement;
+    expect(dialModeInput.value).toBe('Decoy222.auto.chatgpt.com');
+
+    // Confirm fingerprint starts inherited (''), enable Cipher Suites -> auto-switches to 'unsafe'
+    const fpLabel = screen.getByText('Anti-DPI TLS Fingerprint');
+    const fpSelect = fpLabel.closest('div')!.querySelector('select') as HTMLSelectElement;
+    expect(fpSelect.value).toBe('');
+
+    const cipherToggleLabel = screen.getByText('Enable Custom Cipher Suites');
+    const cipherSwitch = cipherToggleLabel.closest('label')!.querySelector('button[role="switch"]')!;
+    fireEvent.click(cipherSwitch);
+
+    await waitFor(() => {
+      expect(fpSelect.value).toBe('unsafe');
+    });
+
+    // Select real-firefox-cipherSuites preset
+    fireEvent.click(screen.getByRole('button', { name: 'real-firefox-cipherSuites' }));
+
+    // Enable finalMask -> legacy Fragment override notice appears (fragment.enabled defaults to true)
+    expect(screen.queryByText('Legacy Fragment Automatically Skipped')).toBeNull();
+    const finalMaskLabel = screen.getByText('Enable finalMask');
+    const finalMaskSwitch = finalMaskLabel.closest('label')!.querySelector('button[role="switch"]')!;
+    fireEvent.click(finalMaskSwitch);
+
+    await waitFor(() => {
+      expect(screen.getByText('Legacy Fragment Automatically Skipped')).toBeTruthy();
+    });
+
+    // Select a finalMask preset
+    fireEvent.click(screen.getByRole('button', { name: 'tlshello (6-98-1-0-0-114-1-1-11)' }));
+
+    // Select ttl.10 preset for dialMode (already enabled by default)
+    fireEvent.click(screen.getByRole('button', { name: 'ttl.10' }));
+
+    // Save changes via PUT /api/settings
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => {
+      expect(savedPayload).not.toBeNull();
+    });
+
+    expect(savedPayload!.antiDpiTls.fingerprint).toBe('unsafe');
+    expect(savedPayload!.antiDpiTls.cipherSuitesEnabled).toBe(true);
+    expect(savedPayload!.antiDpiTls.cipherSuites).toBe(CIPHER_SUITES_PRESETS[1].value);
+    expect(savedPayload!.finalMask.enabled).toBe(true);
+    expect(savedPayload!.finalMask.rawJson).toBe(FINAL_MASK_PRESETS[1].value);
+    expect(savedPayload!.dialMode.enabled).toBe(true);
+    expect(savedPayload!.dialMode.mode).toBe('ttl.10');
+
+    // Navigate to Subscriptions tab and verify ANTI-DPI and SNI-SPOOF cards render
+    fireEvent.click(screen.getByRole('button', { name: 'Subscriptions' }));
+    await waitFor(() => {
+      expect(screen.getByText('Subscriptions Hub')).toBeTruthy();
+    });
+
+    expect(screen.getByText('ANTI-DPI')).toBeTruthy();
+    expect(screen.getByText('https://edge.vasl.test/sub/anti-dpi')).toBeTruthy();
+    expect(screen.getByText('SNI-SPOOF')).toBeTruthy();
+    expect(screen.getByText('https://edge.vasl.test/sub/sni-spoof')).toBeTruthy();
   });
 });

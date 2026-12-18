@@ -3,6 +3,13 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { describe, expect, it, vi } from 'vitest';
+import {
+  CIPHER_SUITES_PRESETS,
+  DIAL_MODE_PRESETS,
+  FINAL_MASK_PRESETS,
+  KV_KEYS,
+} from '../../src/shared/constants';
+import { createDefaultSettings } from '../../src/shared/defaults';
 import type { ApiResponse, Env, PanelStatusResponse } from '../../src/shared/types';
 import { MockAssetsFetcher, MockKVNamespace } from '../fixtures/mock-kv';
 
@@ -26,6 +33,16 @@ const FORBIDDEN_PLAINTEXT_SIGNATURES = [
   'amnezia',
   'sec-websocket-protocol',
   'WebSocketPair',
+  'finalmask',
+  'ciphersuites',
+  'dialmode',
+  'tlshello',
+  'antidpi',
+  'anti-dpi',
+  'snispoof',
+  'sni-spoof',
+  'semi-python-ciphersuites',
+  'real-firefox-ciphersuites',
   '_0x',
 ];
 
@@ -80,6 +97,62 @@ describe('Obfuscated Production Bundles (Worker & Pages)', () => {
     );
     expect(panelRes.status).toBe(200);
     expect(panelRes.headers.get('content-type')).toContain('text/html');
+
+    // Runtime check for obfuscated Anti-DPI & SNI-Spoof subscription routing
+    const antiDpiSettings = createDefaultSettings();
+    antiDpiSettings.cleanIPs = ['104.16.132.229'];
+    antiDpiSettings.tlsPorts = [443];
+    antiDpiSettings.fragment.enabled = true;
+    antiDpiSettings.antiDpiTls = {
+      fingerprint: 'unsafe',
+      cipherSuitesEnabled: true,
+      cipherSuites: CIPHER_SUITES_PRESETS[0].value,
+    };
+    antiDpiSettings.finalMask = {
+      enabled: true,
+      rawJson: FINAL_MASK_PRESETS[0].value,
+    };
+    antiDpiSettings.dialMode = {
+      enabled: true,
+      mode: DIAL_MODE_PRESETS[2].value,
+    };
+    await env.PANEL_KV!.put(KV_KEYS.SETTINGS, JSON.stringify(antiDpiSettings));
+
+    const antiDpiRes = await mod.default.fetch(
+      new Request('https://bundle.vasl.test/sub/anti-dpi'),
+      env,
+      mockCtx,
+    );
+    expect(antiDpiRes.status).toBe(200);
+    const antiDpiJson = (await antiDpiRes.json()) as Record<string, any>[];
+    expect(antiDpiJson[0].remarks).toContain('(Anti-DPI)');
+    expect(antiDpiJson[0].outbounds.some((o: any) => o.tag === 'fragment')).toBe(false);
+    const proxyOut = antiDpiJson[0].outbounds.find((o: any) => o.tag === 'proxy');
+    expect(proxyOut.streamSettings.finalmask).toEqual(JSON.parse(FINAL_MASK_PRESETS[0].value));
+    expect(proxyOut.streamSettings.tlsSettings.fingerprint).toBe('unsafe');
+    expect(proxyOut.streamSettings.tlsSettings.cipherSuites).toBe(CIPHER_SUITES_PRESETS[0].value);
+    expect(proxyOut.streamSettings.sockopt.dialMode).toBeUndefined();
+
+    const sniSpoofRes = await mod.default.fetch(
+      new Request('https://bundle.vasl.test/sub/sni-spoof'),
+      env,
+      mockCtx,
+    );
+    expect(sniSpoofRes.status).toBe(200);
+    const sniSpoofJson = (await sniSpoofRes.json()) as Record<string, any>[];
+    expect(sniSpoofJson[0].remarks).toContain('(SNI-Spoof)');
+    expect(sniSpoofJson[0].outbounds.some((o: any) => o.tag === 'fragment')).toBe(false);
+    const spoofProxyOut = sniSpoofJson[0].outbounds.find((o: any) => o.tag === 'proxy');
+    expect(spoofProxyOut.streamSettings.sockopt.dialMode).toBe(DIAL_MODE_PRESETS[2].value);
+    expect(spoofProxyOut.streamSettings.finalmask).toBeUndefined();
+    expect(spoofProxyOut.streamSettings.tlsSettings.cipherSuites).toBeUndefined();
+
+    const legacyFragRes = await mod.default.fetch(
+      new Request('https://bundle.vasl.test/sub/fragment'),
+      env,
+      mockCtx,
+    );
+    expect(legacyFragRes.status).toBe(404);
   });
 
   it('verifies dist/pages/_worker.js exists, meets size budgets, preserves ESM & cloudflare:sockets, and runs cleanly', async () => {

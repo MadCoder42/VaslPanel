@@ -105,15 +105,36 @@ Controls how the Worker connects to destination targets (and falls back when dir
 | --- | --- | --- | --- |
 | `chainProxyUri` | `string` | `""` | Optional second-hop proxy URI (`vless://`, `trojan://`, `ss://`, `socks://`, `socks5://`, `http://`, or `https://`) chained after the Worker node in client configs (Xray / Sing-box / Clash) for a dedicated exit IP. |
 
-### 4.6 Anti-DPI (`fragment`, `noise`, `mux`)
+### 4.6 Anti-DPI (`fragment`, `noise`, `mux`, `antiDpiTls`, `finalMask`, `dialMode`)
+
+> The settings below apply to the `/<subPath>/anti-dpi` Xray JSON endpoint (legacy `/<subPath>/fragment` returns `404`), except `dialMode`, which applies exclusively to the dedicated **`SNI-Spoof`** (`/<subPath>/sni-spoof`) Xray JSON endpoint. Standard `/xray`, `/singbox`, `/clash`, and `/normal` endpoints remain unaffected by `antiDpiTls`, `finalMask`, and `dialMode`.
 
 #### `fragment` (`FragmentConfig`)
 | Field | Type | Default | Description |
 | --- | --- | --- | --- |
-| `fragment.enabled` | `boolean` | `true` | Enables TLS/TCP packet fragmentation in Xray/Fragment subscriptions. |
+| `fragment.enabled` | `boolean` | `true` | Enables legacy TLS/TCP packet fragmentation (`dialerProxy: "fragment"`) in `/anti-dpi` subscriptions. Automatically suppressed when `finalMask.enabled` is `true` with valid JSON. |
 | `fragment.packets` | `string` | `"tlshello"` | Fragmentation target (`tlshello` or packet range such as `1-3`). |
 | `fragment.length` | `string` | `"100-200"` | Fragment chunk length in bytes (single integer or `min-max` range). |
 | `fragment.interval` | `string` | `"10-20"` | Delay between fragments in milliseconds (single integer or `min-max` range). |
+
+#### `antiDpiTls` (`AntiDpiTlsConfig`) — Xray TLS Overrides
+| Field | Type | Default | Description |
+| --- | --- | --- | --- |
+| `antiDpiTls.fingerprint` | `"" \| "unsafe" \| FingerprintType` | `""` | Overrides `tlsSettings.fingerprint` on `/anti-dpi`. Empty inherits `settings.fingerprint`; `"unsafe"` selects Go `crypto/tls` to allow custom `cipherSuites`. |
+| `antiDpiTls.cipherSuitesEnabled` | `boolean` | `false` | Injects normalized `tlsSettings.cipherSuites` on `/anti-dpi`. Requires `antiDpiTls.fingerprint === "unsafe"`. |
+| `antiDpiTls.cipherSuites` | `string` | `semi-python` preset | Colon-separated list of TLS cipher suite names. Built-in presets (`CIPHER_SUITES_PRESETS`): `semi-python` (`semi-python-cipherSuites`) and `real-firefox` (`real-firefox-cipherSuites`). |
+
+#### `finalMask` (`FinalMaskConfig`) — Xray `streamSettings.finalmask`
+| Field | Type | Default | Description |
+| --- | --- | --- | --- |
+| `finalMask.enabled` | `boolean` | `false` | Injects parsed JSON object into lowercase `streamSettings.finalmask` on `/anti-dpi` and suppresses legacy `fragment` outbound / `dialerProxy: "fragment"`. |
+| `finalMask.rawJson` | `string` | `tlshello-0-len` preset | Valid JSON object string (arrays/primitives rejected). Built-in presets (`FINAL_MASK_PRESETS`): `tlshello-0-len`, `tlshello`, `udp-noise`, and `merge`. |
+
+#### `dialMode` (`DialModeConfig`) — Dedicated `SNI-Spoof` (`/<subPath>/sni-spoof`)
+| Field | Type | Default | Description |
+| --- | --- | --- | --- |
+| `dialMode.enabled` | `boolean` | `true` | Sets `streamSettings.sockopt.dialMode` exclusively on the dedicated `/sni-spoof` (`SNI-Spoof`) subscription without affecting `/anti-dpi` or removing `tcpKeepAliveIdle`, `tcpNoDelay`, or `domainStrategy`. |
+| `dialMode.mode` | `string` | `"Decoy222.auto.chatgpt.com"` | Non-empty single-line mode string. Built-in presets (`DIAL_MODE_PRESETS`): `oob-0` (`oob.0`), `oob-0-0` (`oob.0,0`), `ttl-10` (`ttl.10`), and `decoy-chatgpt` (`Decoy222.auto.chatgpt.com`). |
 
 #### `noise` (`NoiseConfig`)
 | Field | Type | Default | Description |
