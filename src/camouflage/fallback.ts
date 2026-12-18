@@ -9,14 +9,19 @@ const BLOG_TEMPLATE_HTML = `<!DOCTYPE html>
   <style>
     :root { color-scheme: light dark; }
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; max-width: 740px; margin: 0 auto; padding: 2.5rem 1.25rem; line-height: 1.7; color: #1e293b; background: #f8fafc; }
-    @media (prefers-color-scheme: dark) { body { color: #e2e8f0; background: #0f172a; } article { background: #1e293b; border-color: #334155; } a { color: #38bdf8; } }
     header { margin-bottom: 2.5rem; border-bottom: 1px solid #cbd5e1; padding-bottom: 1rem; }
     header h1 { margin: 0 0 0.25rem; font-size: 1.75rem; }
     header p { margin: 0; opacity: 0.75; }
-    article { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 1.5rem; margin-bottom: 1.5rem; }
+    article { background: #ffffff; color: #1e293b; border: 1px solid #e2e8f0; border-radius: 10px; padding: 1.5rem; margin-bottom: 1.5rem; }
     article h2 { margin-top: 0; font-size: 1.25rem; }
-    .meta { font-size: 0.85rem; opacity: 0.65; margin-bottom: 0.75rem; }
-    footer { margin-top: 3rem; font-size: 0.85rem; opacity: 0.6; text-align: center; }
+    .meta { font-size: 0.85rem; opacity: 0.7; margin-bottom: 0.75rem; }
+    footer { margin-top: 3rem; font-size: 0.85rem; opacity: 0.65; text-align: center; }
+    @media (prefers-color-scheme: dark) {
+      body { color: #e2e8f0; background: #0f172a; }
+      header { border-bottom-color: #334155; }
+      article { background: #1e293b; color: #e2e8f0; border-color: #334155; }
+      a { color: #38bdf8; }
+    }
   </style>
 </head>
 <body>
