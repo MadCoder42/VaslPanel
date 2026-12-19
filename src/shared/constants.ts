@@ -7,8 +7,13 @@ import type {
   PsiphonTactics,
 } from './types';
 
+declare const __VASL_APP_VERSION__: string | undefined;
+
 export const APP_NAME = 'Vasl Panel';
-export const APP_VERSION = '1.0.0';
+export const APP_VERSION =
+  typeof __VASL_APP_VERSION__ === 'string' && __VASL_APP_VERSION__.trim()
+    ? __VASL_APP_VERSION__.trim()
+    : '1.0.0';
 export const SETTINGS_SCHEMA_VERSION = 1;
 
 export const KV_KEYS = {

@@ -22,6 +22,10 @@ if (target !== 'all' && target !== 'worker' && target !== 'pages') {
 
 const buildWorkerTarget = target === 'all' || target === 'worker';
 const buildPagesTarget = target === 'all' || target === 'pages';
+const releaseVersion = (process.env.VASL_VERSION || '').trim().replace(/^v(?=\d)/i, '');
+const versionDefine = {
+  __VASL_APP_VERSION__: JSON.stringify(releaseVersion),
+};
 
 const IDENT_FIRST = 'abcdefghijklmnopqrstuvwxyz';
 const IDENT_REST = 'abcdefghijklmnopqrstuvwxyz0123456789';
@@ -623,6 +627,7 @@ async function bundleWorker() {
     platform: 'browser',
     target: 'es2022',
     minify: true,
+    define: versionDefine,
     external: ['cloudflare:sockets'],
   });
 
@@ -641,6 +646,7 @@ async function bundleWorker() {
     platform: 'browser',
     target: 'es2022',
     minify: true,
+    define: versionDefine,
     plugins: [createCfSocketsBridgePlugin(cfConnectIdent)],
   });
 
@@ -675,6 +681,7 @@ async function bundlePagesWorker() {
     platform: 'browser',
     target: 'es2022',
     minify: true,
+    define: versionDefine,
     plugins: [createCfSocketsBridgePlugin(cfConnectIdent)],
   });
 
@@ -688,7 +695,9 @@ async function bundlePagesWorker() {
 }
 
 async function main() {
-  console.log(`Building Edge Console (target: ${target})...\n`);
+  console.log(
+    `Building Edge Console (target: ${target}${releaseVersion ? `, version: ${releaseVersion}` : ''})...\n`,
+  );
 
   if (buildWorkerTarget) {
     await buildFrontendSingleFile();

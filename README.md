@@ -141,6 +141,21 @@ Visit `https://<your-domain>/panel` (or your custom `PANEL_PATH`) to set your ad
 
 ---
 
+## CI/CD & Automated GitHub Releases
+
+- **CI (`.github/workflows/ci.yml`):** Automatically runs `npm ci`, `npm run typecheck`, `npm run build`, and `npm test` on pushes and pull requests to `main`.
+- **Automated Releases (`.github/workflows/release.yml`):** Pushing any version tag matching `v*` runs the full typecheck/build/test gate (injecting the tag version into `APP_VERSION`) and publishes a GitHub Release with the annotated tag message (or auto-generated GitHub notes for lightweight tags), automatic prerelease detection for hyphenated tags (`v1.2.0-beta.1`), and three attached assets:
+  - `worker.js` — obfuscated standalone Cloudflare Worker (`dist/worker/worker.js`)
+  - `pages.zip` — root-level Cloudflare Pages bundle (`_worker.js`, `index.html`, `assets/*`) ready for Direct Upload
+  - `SHA256SUMS.txt` — SHA-256 checksums for release verification
+
+```bash
+git tag -a v1.1.0 -m "Release v1.1.0 summary..."
+git push origin v1.1.0
+```
+
+---
+
 ## Documentation
 
 - [System Architecture](docs/architecture.md) — Request routing, protocol & outbound fallback diagrams, dual Workers/Pages model, and obfuscation pipeline.

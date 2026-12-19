@@ -6,10 +6,14 @@ import { viteSingleFile } from 'vite-plugin-singlefile';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const isSingleFile = process.env.BUILD_SINGLEFILE === '1';
+const releaseVersion = (process.env.VASL_VERSION || '').trim().replace(/^v(?=\d)/i, '');
 
 export default defineConfig({
   root: __dirname,
   base: isSingleFile ? './' : '/',
+  define: {
+    __VASL_APP_VERSION__: JSON.stringify(releaseVersion),
+  },
   plugins: isSingleFile ? [preact(), viteSingleFile()] : [preact()],
   resolve: {
     preserveSymlinks: true,

@@ -82,8 +82,11 @@ describe('Obfuscated Production Bundles (Worker & Pages)', () => {
     );
     expect(statusRes.status).toBe(200);
     const statusJson = (await statusRes.json()) as ApiResponse<PanelStatusResponse>;
+    const expectedVersion =
+      (process.env.VASL_VERSION || '').trim().replace(/^v(?=\d)/i, '') || '1.0.0';
     expect(statusJson.success).toBe(true);
     expect(statusJson.data?.appName).toBe('Vasl Panel');
+    expect(statusJson.data?.version).toBe(expectedVersion);
     expect(statusJson.data?.kvBound).toBe(true);
 
     const camoRes = await mod.default.fetch(

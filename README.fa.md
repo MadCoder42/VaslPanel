@@ -173,6 +173,25 @@ server=="cloudflare" && port=="443" && asn!="13335" && country=="DE"
 
 ---
 
+## CI/CD و انتشار خودکار Release روی GitHub
+
+- **CI (`.github/workflows/ci.yml`):** در هر `push` یا `pull_request` روی شاخه `main` به‌صورت خودکار `typecheck`، `build` و `test` را اجرا می‌کند.
+- **انتشار خودکار (`.github/workflows/release.yml`):** با Push کردن هر تگ با الگوی `v*`، ابتدا گیت کامل `typecheck → build → test` (با تزریق خودکار شماره تگ به `APP_VERSION`) اجرا شده و سپس یک GitHub Release با متن توضیحات Annotated Tag (یا fallback خودکار به لیست تغییرات GitHub در تگ‌های ساده) و تشخیص خودکار prerelease برای تگ‌های دارای خط تیره (`v1.2.0-beta.1`) همراه با ۳ فایل Asset منتشر می‌شود:
+  - `worker.js` — خروجی مبهم‌شده مستقل Cloudflare Worker (`dist/worker/worker.js`)
+  - `pages.zip` — آرشیو آماده آپلود مستقیم در Cloudflare Pages (`_worker.js`، `index.html` و `assets/*` در ریشه فایل zip)
+  - `SHA256SUMS.txt` — هش‌های SHA-256 برای بررسی اصالت فایل‌ها
+
+</div>
+
+```bash
+git tag -a v1.1.0 -m "توضیحات نسخه v1.1.0..."
+git push origin v1.1.0
+```
+
+<div dir="rtl">
+
+---
+
 ## مستندات کامل
 
 - [معماری سیستم (Architecture)](docs/architecture.md) — نمودارهای Mermaid مسیر درخواست‌ها، پروتکل‌ها، Fallback، استقرار دوگانه و پایپ‌لاین مبهم‌سازی.
