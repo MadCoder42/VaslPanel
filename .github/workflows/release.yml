@@ -22,6 +22,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          fetch-tags: true
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -80,16 +81,33 @@ jobs:
             ARGS+=(--prerelease)
           fi
 
+          # Ensure the actual annotated tag object (not just the dereferenced commit) is fetched
+          git fetch --force origin "refs/tags/${TAG_NAME}:refs/tags/${TAG_NAME}"
+
           TAG_TYPE="$(git cat-file -t "refs/tags/$TAG_NAME" 2>/dev/null || echo "")"
+          echo "Tag ref type for $TAG_NAME: $TAG_TYPE"
+
           TAG_NOTES=""
           if [[ "$TAG_TYPE" == "tag" ]]; then
             TAG_NOTES="$(git for-each-ref --format='%(contents)' "refs/tags/$TAG_NAME")"
           fi
 
+          # Fallback: query GitHub Git Data API directly in case the local ref was dereferenced
+          if [[ -z "$(printf '%s' "$TAG_NOTES" | tr -d '[:space:]')" ]]; then
+            REF_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG_NAME}" 2>/dev/null || true)"
+            OBJ_TYPE="$(printf '%s' "$REF_JSON" | jq -r '.object.type // empty')"
+            OBJ_SHA="$(printf '%s' "$REF_JSON" | jq -r '.object.sha // empty')"
+            if [[ "$OBJ_TYPE" == "tag" && -n "$OBJ_SHA" ]]; then
+              TAG_NOTES="$(gh api "repos/${GITHUB_REPOSITORY}/git/tags/${OBJ_SHA}" --jq '.message' 2>/dev/null || true)"
+            fi
+          fi
+
           if [[ -n "$(printf '%s' "$TAG_NOTES" | tr -d '[:space:]')" ]]; then
             printf '%s\n' "$TAG_NOTES" > release-notes.md
+            echo "Using annotated tag notes ($(wc -c < release-notes.md) bytes)"
             ARGS+=(--notes-file release-notes.md)
           else
+            echo "No annotated tag message found; falling back to --generate-notes"
             ARGS+=(--generate-notes)
           fi
 
