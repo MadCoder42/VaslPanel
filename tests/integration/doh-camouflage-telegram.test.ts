@@ -200,9 +200,27 @@ describe('Private DoH, Camouflage Fallback, Panel Serving & Telegram Webhook', (
     });
   });
 
-  describe('Telegram Webhook (/api/telegram/webhook)', () => {
-    it('returns disabled without TG_BOT_TOKEN, rejects unauthorized chat, and replies to /status & /sub', async () => {
-      // Disabled when TG_BOT_TOKEN not set
+  describe('Telegram Webhook (/api/telegram/webhook) & Admin Management', () => {
+    const VALID_TOKEN = '123456789:AAH_abcdefghijklmnopqrstuvwxyz12345';
+    const VALID_SECRET = 'tg_secret_token_0123456789_abcdef';
+
+    async function getAdminCookie(testEnv: Env): Promise<string> {
+      const setupRes = await worker.fetch(
+        new Request('https://edge.vasl.test/api/auth/setup', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ password: 'SuperStrongAdminPassword!' }),
+        }),
+        testEnv,
+        mockCtx,
+      );
+      expect(setupRes.status).toBe(200);
+      const setCookie = setupRes.headers.get('set-cookie') || '';
+      return setCookie.split(';')[0];
+    }
+
+    it('enforces fail-closed stealth 404 on unconfigured/missing/invalid secret, non-POST, and oversized bodies, and replies to authorized /status, /sub, /warp', async () => {
+      // Disabled/unconfigured returns stealth 404
       const disabledRes = await worker.fetch(
         new Request('https://edge.vasl.test/api/telegram/webhook', {
           method: 'POST',
@@ -212,27 +230,105 @@ describe('Private DoH, Camouflage Fallback, Panel Serving & Telegram Webhook', (
         env,
         mockCtx,
       );
-      expect(disabledRes.status).toBe(200);
-      expect(await disabledRes.json()).toEqual({
-        success: true,
-        data: { enabled: false, ignored: true },
-      });
+      expect(disabledRes.status).toBe(404);
+
+      // Non-POST returns stealth 404
+      const getRes = await worker.fetch(
+        new Request('https://edge.vasl.test/api/telegram/webhook', { method: 'GET' }),
+        env,
+        mockCtx,
+      );
+      expect(getRes.status).toBe(404);
 
       const tgEnv: Env = {
         PANEL_KV: kv,
-        TG_BOT_TOKEN: '123456:TEST_BOT_TOKEN',
-        TG_CHAT_ID: '987654321',
+        TG_BOT_TOKEN: VALID_TOKEN,
+        TG_CHAT_ID: '987654321, -100555666',
+        TG_WEBHOOK_SECRET: VALID_SECRET,
       };
 
       const fetchSpy = vi
         .spyOn(globalThis, 'fetch')
         .mockResolvedValue(new Response(JSON.stringify({ ok: true }), { status: 200 }));
 
-      // Unauthorized chat ID
-      const unauthRes = await worker.fetch(
+      // Missing X-Telegram-Bot-Api-Secret-Token -> stealth 404
+      const noSecretRes = await worker.fetch(
         new Request('https://edge.vasl.test/api/telegram/webhook', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ message: { chat: { id: 987654321 }, text: '/status' } }),
+        }),
+        tgEnv,
+        mockCtx,
+      );
+      expect(noSecretRes.status).toBe(404);
+      expect(fetchSpy).not.toHaveBeenCalled();
+
+      // Wrong X-Telegram-Bot-Api-Secret-Token -> stealth 404
+      const badSecretRes = await worker.fetch(
+        new Request('https://edge.vasl.test/api/telegram/webhook', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'x-telegram-bot-api-secret-token': 'wrong-secret-token-value',
+          },
+          body: JSON.stringify({ message: { chat: { id: 987654321 }, text: '/status' } }),
+        }),
+        tgEnv,
+        mockCtx,
+      );
+      expect(badSecretRes.status).toBe(404);
+      expect(fetchSpy).not.toHaveBeenCalled();
+
+      // Oversized payload (> 64 KB) -> stealth 404
+      const oversizedRes = await worker.fetch(
+        new Request('https://edge.vasl.test/api/telegram/webhook', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'x-telegram-bot-api-secret-token': VALID_SECRET,
+          },
+          body: JSON.stringify({ message: { chat: { id: 987654321 }, text: 'a'.repeat(70_000) } }),
+        }),
+        tgEnv,
+        mockCtx,
+      );
+      expect(oversizedRes.status).toBe(404);
+      expect(fetchSpy).not.toHaveBeenCalled();
+
+      // Fail-closed when TG_CHAT_ID is empty -> zero outbound calls
+      const noChatEnv: Env = {
+        PANEL_KV: kv,
+        TG_BOT_TOKEN: VALID_TOKEN,
+        TG_WEBHOOK_SECRET: VALID_SECRET,
+      };
+      const emptyChatRes = await worker.fetch(
+        new Request('https://edge.vasl.test/api/telegram/webhook', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'x-telegram-bot-api-secret-token': VALID_SECRET,
+          },
+          body: JSON.stringify({ message: { chat: { id: 987654321 }, text: '/sub' } }),
+        }),
+        noChatEnv,
+        mockCtx,
+      );
+      expect(emptyChatRes.status).toBe(200);
+      expect(await emptyChatRes.json()).toEqual({
+        success: true,
+        data: { unauthorized: true },
+      });
+      expect(fetchSpy).not.toHaveBeenCalled();
+
+      // Unauthorized chat ID with valid secret
+      const unauthRes = await worker.fetch(
+        new Request('https://edge.vasl.test/api/telegram/webhook', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'x-telegram-bot-api-secret-token': VALID_SECRET,
+          },
           body: JSON.stringify({ message: { chat: { id: 111111 }, text: '/status' } }),
         }),
         tgEnv,
@@ -249,7 +345,10 @@ describe('Private DoH, Camouflage Fallback, Panel Serving & Telegram Webhook', (
       const statusRes = await worker.fetch(
         new Request('https://edge.vasl.test/api/telegram/webhook', {
           method: 'POST',
-          headers: { 'content-type': 'application/json' },
+          headers: {
+            'content-type': 'application/json',
+            'x-telegram-bot-api-secret-token': VALID_SECRET,
+          },
           body: JSON.stringify({ message: { chat: { id: 987654321 }, text: '/status' } }),
         }),
         tgEnv,
@@ -265,12 +364,15 @@ describe('Private DoH, Camouflage Fallback, Panel Serving & Telegram Webhook', (
       expect(statusPayload.text).toContain('Vasl Panel Status');
       expect(statusPayload.text).toContain('KV Storage: Bound');
 
-      // Authorized /sub
+      // Authorized /sub (second allowed group Chat ID)
       const subRes = await worker.fetch(
         new Request('https://edge.vasl.test/api/telegram/webhook', {
           method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ message: { chat: { id: 987654321 }, text: '/sub' } }),
+          headers: {
+            'content-type': 'application/json',
+            'x-telegram-bot-api-secret-token': VALID_SECRET,
+          },
+          body: JSON.stringify({ message: { chat: { id: -100555666 }, text: '/sub' } }),
         }),
         tgEnv,
         mockCtx,
@@ -296,7 +398,10 @@ describe('Private DoH, Camouflage Fallback, Panel Serving & Telegram Webhook', (
       const warpRes = await worker.fetch(
         new Request('https://edge.vasl.test/api/telegram/webhook', {
           method: 'POST',
-          headers: { 'content-type': 'application/json' },
+          headers: {
+            'content-type': 'application/json',
+            'x-telegram-bot-api-secret-token': VALID_SECRET,
+          },
           body: JSON.stringify({ message: { chat: { id: 987654321 }, text: '/warp' } }),
         }),
         tgEnv,
@@ -307,6 +412,213 @@ describe('Private DoH, Camouflage Fallback, Panel Serving & Telegram Webhook', (
       const warpPayload = JSON.parse(String(fetchSpy.mock.calls[2][1]?.body)) as { text: string };
       expect(warpPayload.text).toContain('https://edge.vasl.test/sub/warp?core=xray');
       expect(warpPayload.text).toContain('https://edge.vasl.test/sub/pattng/warp');
+    });
+
+    it('manages isolated KV Telegram config, masks secrets, excludes from settings/export, and handles webhook register/info/rotate/test/delete', async () => {
+      // Unauthenticated management routes -> 401
+      const unauthGet = await worker.fetch(
+        new Request('https://edge.vasl.test/api/telegram/config'),
+        env,
+        mockCtx,
+      );
+      expect(unauthGet.status).toBe(401);
+
+      const cookie = await getAdminCookie(env);
+
+      // Save Telegram config to isolated KV key
+      const saveRes = await worker.fetch(
+        new Request('https://edge.vasl.test/api/telegram/config', {
+          method: 'PUT',
+          headers: { 'content-type': 'application/json', cookie },
+          body: JSON.stringify({
+            enabled: true,
+            botToken: VALID_TOKEN,
+            allowedChatIds: ['987654321'],
+          }),
+        }),
+        env,
+        mockCtx,
+      );
+      expect(saveRes.status).toBe(200);
+      const savedText = await saveRes.text();
+      // Raw botToken must NEVER be echoed back
+      expect(savedText).not.toContain(VALID_TOKEN);
+      const savedJson = JSON.parse(savedText) as {
+        success: boolean;
+        data: {
+          enabled: boolean;
+          source: string;
+          hasBotToken: boolean;
+          maskedBotToken: string;
+          hasWebhookSecret: boolean;
+          allowedChatIds: string[];
+          webhookUrl: string;
+          ready: boolean;
+        };
+      };
+      expect(savedJson.data).toMatchObject({
+        enabled: true,
+        source: 'kv',
+        hasBotToken: true,
+        maskedBotToken: '123456789:••••2345',
+        hasWebhookSecret: true,
+        allowedChatIds: ['987654321'],
+        webhookUrl: 'https://edge.vasl.test/api/telegram/webhook',
+        ready: true,
+      });
+
+      // Verify PanelSettings & export NEVER contain botToken or webhookSecret
+      const storedRaw = JSON.parse((await kv.get(KV_KEYS.TELEGRAM)) || '{}') as {
+        webhookSecret: string;
+      };
+      expect(storedRaw.webhookSecret.length).toBeGreaterThanOrEqual(32);
+
+      const exportRes = await worker.fetch(
+        new Request('https://edge.vasl.test/api/settings/export', { headers: { cookie } }),
+        env,
+        mockCtx,
+      );
+      const exportText = await exportRes.text();
+      expect(exportText).not.toContain(VALID_TOKEN);
+      expect(exportText).not.toContain(storedRaw.webhookSecret);
+
+      // /api/status reports telegramEnabled: true
+      const statusApiRes = await worker.fetch(
+        new Request('https://edge.vasl.test/api/status', { headers: { cookie } }),
+        env,
+        mockCtx,
+      );
+      const statusApiJson = (await statusApiRes.json()) as {
+        data: { telegramEnabled: boolean };
+      };
+      expect(statusApiJson.data.telegramEnabled).toBe(true);
+
+      // Mock Telegram Bot API for setWebhook / getWebhookInfo / rotate / test / delete
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (u) => {
+        const urlStr = String(u);
+        if (urlStr.endsWith('/getWebhookInfo')) {
+          return new Response(
+            JSON.stringify({
+              ok: true,
+              result: {
+                url: 'https://edge.vasl.test/api/telegram/webhook',
+                has_custom_certificate: false,
+                pending_update_count: 2,
+                allowed_updates: ['message'],
+              },
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify({ ok: true, result: true }), { status: 200 });
+      });
+
+      // Register webhook
+      const regRes = await worker.fetch(
+        new Request('https://edge.vasl.test/api/telegram/webhook/register', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', cookie },
+          body: JSON.stringify({ dropPendingUpdates: true }),
+        }),
+        env,
+        mockCtx,
+      );
+      expect(regRes.status).toBe(200);
+      const regCallBody = JSON.parse(String(fetchSpy.mock.calls[0][1]?.body)) as {
+        url: string;
+        secret_token: string;
+        allowed_updates: string[];
+        drop_pending_updates: boolean;
+      };
+      expect(regCallBody).toEqual({
+        url: 'https://edge.vasl.test/api/telegram/webhook',
+        secret_token: storedRaw.webhookSecret,
+        allowed_updates: ['message'],
+        drop_pending_updates: true,
+      });
+
+      // Get webhook info
+      const infoRes = await worker.fetch(
+        new Request('https://edge.vasl.test/api/telegram/webhook/info', { headers: { cookie } }),
+        env,
+        mockCtx,
+      );
+      expect(infoRes.status).toBe(200);
+      const infoJson = (await infoRes.json()) as {
+        data: { matchesCurrentHost: boolean; pendingUpdateCount: number };
+      };
+      expect(infoJson.data.matchesCurrentHost).toBe(true);
+      expect(infoJson.data.pendingUpdateCount).toBe(2);
+
+      // Rotate secret (atomic: updates Telegram & persists new secret)
+      const rotateRes = await worker.fetch(
+        new Request('https://edge.vasl.test/api/telegram/webhook/rotate-secret', {
+          method: 'POST',
+          headers: { cookie },
+        }),
+        env,
+        mockCtx,
+      );
+      expect(rotateRes.status).toBe(200);
+      const rotatedStored = JSON.parse((await kv.get(KV_KEYS.TELEGRAM)) || '{}') as {
+        webhookSecret: string;
+      };
+      expect(rotatedStored.webhookSecret).not.toBe(storedRaw.webhookSecret);
+
+      // Rotate failure MUST NOT overwrite existing working KV secret, and MUST redact token
+      fetchSpy.mockRejectedValueOnce(
+        new Error(`Network error calling https://api.telegram.org/bot${VALID_TOKEN}/setWebhook`),
+      );
+      const failRotateRes = await worker.fetch(
+        new Request('https://edge.vasl.test/api/telegram/webhook/rotate-secret', {
+          method: 'POST',
+          headers: { cookie },
+        }),
+        env,
+        mockCtx,
+      );
+      expect(failRotateRes.status).toBe(502);
+      const failRotateText = await failRotateRes.text();
+      expect(failRotateText).not.toContain(VALID_TOKEN);
+      const afterFailStored = JSON.parse((await kv.get(KV_KEYS.TELEGRAM)) || '{}') as {
+        webhookSecret: string;
+      };
+      expect(afterFailStored.webhookSecret).toBe(rotatedStored.webhookSecret);
+
+      // Send test message (rejects non-allowed Chat ID, succeeds on allowed Chat ID)
+      const badTestRes = await worker.fetch(
+        new Request('https://edge.vasl.test/api/telegram/test', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', cookie },
+          body: JSON.stringify({ chatId: '111111' }),
+        }),
+        env,
+        mockCtx,
+      );
+      expect(badTestRes.status).toBe(400);
+
+      const okTestRes = await worker.fetch(
+        new Request('https://edge.vasl.test/api/telegram/test', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', cookie },
+          body: JSON.stringify({}),
+        }),
+        env,
+        mockCtx,
+      );
+      expect(okTestRes.status).toBe(200);
+
+      // Delete webhook
+      const delRes = await worker.fetch(
+        new Request('https://edge.vasl.test/api/telegram/webhook/delete', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', cookie },
+          body: JSON.stringify({ dropPendingUpdates: false }),
+        }),
+        env,
+        mockCtx,
+      );
+      expect(delRes.status).toBe(200);
     });
   });
 });

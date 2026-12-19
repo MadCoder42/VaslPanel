@@ -20,7 +20,16 @@ import {
   mergeSettings,
 } from '../../src/shared/defaults';
 import type { PanelSettings } from '../../src/shared/types';
-import { isValidDnsServer, validateSettings } from '../../src/shared/validators';
+import { escapeTelegramHtml, redactTelegramToken } from '../../src/api/telegram';
+import {
+  isValidDnsServer,
+  isValidTelegramBotToken,
+  isValidTelegramChatId,
+  isValidTelegramWebhookSecret,
+  maskTelegramBotToken,
+  parseTelegramChatIds,
+  validateSettings,
+} from '../../src/shared/validators';
 
 describe('Validators & WebCrypto Auth', () => {
   describe('validateSettings', () => {
@@ -376,6 +385,37 @@ describe('Validators & WebCrypto Auth', () => {
           expect(res[tc.errorKey]).toBeDefined();
         }
       }
+    });
+
+    it('validates Telegram tokens, Chat IDs, webhook secrets, masking, HTML escaping, and token redaction', () => {
+      expect(isValidTelegramBotToken('123456789:AAH_abcdefghijklmnopqrstuvwxyz12345')).toBe(true);
+      expect(isValidTelegramBotToken('not-a-token')).toBe(false);
+      expect(isValidTelegramBotToken('123:short')).toBe(false);
+
+      expect(isValidTelegramChatId('987654321')).toBe(true);
+      expect(isValidTelegramChatId('-1001234567890')).toBe(true);
+      expect(isValidTelegramChatId('@username')).toBe(false);
+      expect(isValidTelegramChatId('123abc')).toBe(false);
+
+      expect(isValidTelegramWebhookSecret('AbCdEf1234567890_-xyz')).toBe(true);
+      expect(isValidTelegramWebhookSecret('short')).toBe(false);
+      expect(isValidTelegramWebhookSecret('has space in secret 123456')).toBe(false);
+
+      expect(parseTelegramChatIds('123, -100456\n123  789')).toEqual(['123', '-100456', '789']);
+      expect(maskTelegramBotToken('123456789:AAH_abcdefghijklmnopqrstuvwxyz12345')).toBe(
+        '123456789:••••2345',
+      );
+      expect(maskTelegramBotToken('')).toBe('');
+
+      expect(escapeTelegramHtml('<script>&"test"</script>')).toBe(
+        '&lt;script&gt;&amp;&quot;test&quot;&lt;/script&gt;',
+      );
+      expect(
+        redactTelegramToken(
+          'Failed calling https://api.telegram.org/bot123456789:AAH_SecretTokenValue1234567890/setWebhook',
+          '123456789:AAH_SecretTokenValue1234567890',
+        ),
+      ).not.toContain('AAH_SecretTokenValue1234567890');
     });
   });
 

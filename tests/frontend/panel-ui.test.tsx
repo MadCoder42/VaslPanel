@@ -476,4 +476,104 @@ describe('Vasl Panel Frontend UI (@testing-library/preact + jsdom)', () => {
       `v2rayng://install-config?url=${encodeURIComponent('https://edge.vasl.test/sub/pattng/psiphon-xray')}`,
     );
   });
+
+  it('navigates from Dashboard Telegram card to Tools and manages masked Telegram Bot & Webhook controls', async () => {
+    const initialSettings = createDefaultSettings();
+    let savedTgPayload: Record<string, unknown> | null = null;
+    let registerCalled = false;
+
+    const tgPublic = {
+      enabled: true,
+      source: 'kv',
+      hasBotToken: true,
+      maskedBotToken: '123456789:••••2345',
+      hasWebhookSecret: true,
+      allowedChatIds: ['987654321'],
+      webhookUrl: 'https://edge.vasl.test/api/telegram/webhook',
+      updatedAt: '2026-12-19T17:00:00.000Z',
+      ready: true,
+    };
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      const method = (init?.method || 'GET').toUpperCase();
+
+      if (url.endsWith('/api/status')) {
+        return new Response(JSON.stringify({ success: true, data: makeStatus() }), { status: 200 });
+      }
+      if (url.endsWith('/api/settings')) {
+        return new Response(JSON.stringify({ success: true, data: initialSettings }), {
+          status: 200,
+        });
+      }
+      if (url.endsWith('/api/subscriptions/info')) {
+        return new Response(JSON.stringify({ success: true, data: makeSubs() }), { status: 200 });
+      }
+      if (url.endsWith('/api/telegram/config') && method === 'GET') {
+        return new Response(JSON.stringify({ success: true, data: tgPublic }), { status: 200 });
+      }
+      if (url.endsWith('/api/telegram/config') && method === 'PUT') {
+        savedTgPayload = JSON.parse(String(init?.body || '{}')) as Record<string, unknown>;
+        return new Response(JSON.stringify({ success: true, data: tgPublic }), { status: 200 });
+      }
+      if (url.endsWith('/api/telegram/webhook/register') && method === 'POST') {
+        registerCalled = true;
+        return new Response(
+          JSON.stringify({
+            success: true,
+            data: { registered: true, webhookUrl: tgPublic.webhookUrl },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith('/api/telegram/webhook/info') && method === 'GET') {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              url: tgPublic.webhookUrl,
+              hasCustomCertificate: false,
+              pendingUpdateCount: 0,
+              lastErrorDate: null,
+              lastErrorMessage: null,
+              maxConnections: 40,
+              allowedUpdates: ['message'],
+              matchesCurrentHost: true,
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ success: true, data: {} }), { status: 200 });
+    });
+
+    render(<App />);
+    await screen.findByText('System Overview');
+
+    // Quick-navigate from Dashboard Telegram card to Tools
+    fireEvent.click(screen.getByRole('button', { name: 'Configure' }));
+    await screen.findByText('Telegram Bot & Secured Webhook');
+    await screen.findByText('Ready & Secured');
+    expect(screen.getByText('32-Byte Secret Token Active')).toBeTruthy();
+    expect(screen.getByPlaceholderText('123456789:••••2345')).toBeTruthy();
+
+    // Save Telegram Config without re-typing token
+    fireEvent.click(screen.getByRole('button', { name: 'Save Telegram Config' }));
+    await waitFor(() => {
+      expect(savedTgPayload).not.toBeNull();
+    });
+    expect(savedTgPayload).toEqual({
+      enabled: true,
+      allowedChatIds: ['987654321'],
+    });
+
+    // Register webhook & check live webhook status
+    fireEvent.click(screen.getByRole('button', { name: 'Set Webhook' }));
+    await waitFor(() => {
+      expect(registerCalled).toBe(true);
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Check Status' }));
+    await screen.findByText('Matches Current Host');
+  });
 });

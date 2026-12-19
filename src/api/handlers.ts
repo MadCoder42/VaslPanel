@@ -24,9 +24,15 @@ import {
   resetSettings,
   saveAuthState,
   saveSettings,
+  saveTelegramConfig,
 } from '../kv/store';
 import { checkProxyIpConnectivity } from '../outbound/dialer';
-import { API_ROUTES, APP_NAME, APP_VERSION } from '../shared/constants';
+import {
+  API_ROUTES,
+  APP_NAME,
+  APP_VERSION,
+  TELEGRAM_MAX_ALLOWED_CHAT_IDS,
+} from '../shared/constants';
 import { createDefaultSettings, mergeSettings } from '../shared/defaults';
 import type {
   ApiResponse,
@@ -34,10 +40,27 @@ import type {
   Env,
   PanelSettings,
   PanelStatusResponse,
+  TelegramConfigUpdatePayload,
+  TelegramStoredConfig,
 } from '../shared/types';
-import { sanitizePathSegment, validateSettings } from '../shared/validators';
+import {
+  isValidTelegramBotToken,
+  isValidTelegramChatId,
+  isValidTelegramWebhookSecret,
+  parseTelegramChatIds,
+  sanitizePathSegment,
+  validateSettings,
+} from '../shared/validators';
 import { registerWarpAccount } from '../warp/client';
-import { handleTelegramWebhook } from './telegram';
+import {
+  deleteTelegramWebhook,
+  fetchTelegramWebhookInfo,
+  handleTelegramWebhook,
+  registerTelegramWebhook,
+  resolveTelegramConfig,
+  sendTelegramTestMessage,
+  toPublicTelegramConfig,
+} from './telegram';
 
 function jsonResponse<T>(
   body: ApiResponse<T>,
@@ -102,6 +125,7 @@ export async function handleApiRequest(
 
   // GET /api/status
   if (path === API_ROUTES.STATUS && method === 'GET') {
+    const resolvedTelegram = await resolveTelegramConfig(env);
     const statusPayload: PanelStatusResponse = {
       appName: APP_NAME,
       version: APP_VERSION,
@@ -111,7 +135,7 @@ export async function handleApiRequest(
       colo,
       hostname: url.hostname,
       panelPath: settings.panelPath,
-      telegramEnabled: Boolean(env.TG_BOT_TOKEN?.trim()),
+      telegramEnabled: resolvedTelegram.ready,
       protocols: {
         vless: settings.vlessEnabled,
         trojan: settings.trojanEnabled,
@@ -485,6 +509,305 @@ export async function handleApiRequest(
   if (path === API_ROUTES.SUBSCRIPTIONS_INFO && method === 'GET') {
     const urls = buildSubscriptionUrls(url.origin, settings);
     return jsonResponse({ success: true, data: urls });
+  }
+
+  // GET /api/telegram/config (redacted public view; never leaks raw botToken or webhookSecret)
+  if (path === API_ROUTES.TELEGRAM_CONFIG && method === 'GET') {
+    const resolved = await resolveTelegramConfig(env);
+    return jsonResponse({ success: true, data: toPublicTelegramConfig(resolved, url.origin) });
+  }
+
+  // PUT /api/telegram/config
+  if (path === API_ROUTES.TELEGRAM_CONFIG && method === 'PUT') {
+    if (!kvBound) {
+      return jsonResponse(
+        {
+          success: false,
+          error:
+            'PANEL_KV is not bound. Bind a Cloudflare KV namespace named PANEL_KV to save Telegram settings.',
+        },
+        400,
+      );
+    }
+
+    const body = await parseJsonBody<TelegramConfigUpdatePayload>(request);
+    if (!body || typeof body !== 'object') {
+      return jsonResponse({ success: false, error: 'Invalid JSON Telegram config payload.' }, 400);
+    }
+
+    const resolved = await resolveTelegramConfig(env);
+    const errors: Record<string, string> = {};
+
+    const nextEnabled =
+      typeof body.enabled === 'boolean' ? body.enabled : resolved.enabled;
+
+    let nextBotToken = resolved.kvRecord?.botToken ?? '';
+    if (body.clearBotToken === true) {
+      nextBotToken = '';
+    } else if (typeof body.botToken === 'string' && body.botToken.trim().length > 0) {
+      const candidate = body.botToken.trim();
+      if (!isValidTelegramBotToken(candidate)) {
+        errors.telegramBotToken =
+          'Invalid Telegram Bot Token format (expected e.g. 123456789:AAH...).';
+      } else {
+        nextBotToken = candidate;
+      }
+    }
+
+    const nextAllowedChatIds =
+      body.allowedChatIds !== undefined
+        ? parseTelegramChatIds(body.allowedChatIds)
+        : resolved.allowedChatIds;
+
+    if (nextAllowedChatIds.length > TELEGRAM_MAX_ALLOWED_CHAT_IDS) {
+      errors.telegramAllowedChatIds = `At most ${TELEGRAM_MAX_ALLOWED_CHAT_IDS} allowed Chat IDs are supported.`;
+    } else {
+      for (const cid of nextAllowedChatIds) {
+        if (!isValidTelegramChatId(cid)) {
+          errors.telegramAllowedChatIds = `Invalid Telegram Chat ID: ${cid}`;
+          break;
+        }
+      }
+    }
+
+    if (Object.keys(errors).length > 0) {
+      return jsonResponse(
+        { success: false, error: 'Validation failed', details: errors },
+        400,
+      );
+    }
+
+    const existingSecret = resolved.kvRecord?.webhookSecret || resolved.webhookSecret;
+    const nextWebhookSecret = isValidTelegramWebhookSecret(existingSecret)
+      ? existingSecret
+      : generateSessionSecret();
+
+    const stored: TelegramStoredConfig = {
+      enabled: nextEnabled,
+      botToken: nextBotToken,
+      allowedChatIds: nextAllowedChatIds,
+      webhookSecret: nextWebhookSecret,
+      updatedAt: new Date().toISOString(),
+    };
+
+    await saveTelegramConfig(env, stored);
+    const updated = await resolveTelegramConfig(env);
+    return jsonResponse({ success: true, data: toPublicTelegramConfig(updated, url.origin) });
+  }
+
+  // POST /api/telegram/webhook/register
+  if (path === API_ROUTES.TELEGRAM_WEBHOOK_REGISTER && method === 'POST') {
+    const body = (await parseJsonBody<{ dropPendingUpdates?: boolean }>(request)) || {};
+    const resolved = await resolveTelegramConfig(env);
+
+    if (!resolved.botToken) {
+      return jsonResponse(
+        { success: false, error: 'Telegram Bot Token is not configured.' },
+        400,
+      );
+    }
+    if (resolved.allowedChatIds.length === 0) {
+      return jsonResponse(
+        {
+          success: false,
+          error:
+            'Configure at least one Allowed Chat ID before registering the webhook (fail-closed policy).',
+        },
+        400,
+      );
+    }
+
+    let secretToUse = resolved.webhookSecret;
+    if (!isValidTelegramWebhookSecret(secretToUse)) {
+      if (!kvBound) {
+        return jsonResponse(
+          {
+            success: false,
+            error:
+              'TG_WEBHOOK_SECRET is missing or too short (min 16 chars) and PANEL_KV is unbound.',
+          },
+          400,
+        );
+      }
+      secretToUse = generateSessionSecret();
+    }
+
+    const webhookUrl = `${url.origin.replace(/\/+$/, '')}${API_ROUTES.TELEGRAM_WEBHOOK}`;
+    try {
+      const result = await registerTelegramWebhook(
+        resolved.botToken,
+        webhookUrl,
+        secretToUse,
+        Boolean(body.dropPendingUpdates),
+      );
+      if (kvBound && (!resolved.kvRecord || resolved.kvRecord.webhookSecret !== secretToUse)) {
+        await saveTelegramConfig(env, {
+          enabled: resolved.kvRecord ? resolved.kvRecord.enabled : true,
+          botToken: resolved.kvRecord?.botToken ?? '',
+          allowedChatIds: resolved.allowedChatIds,
+          webhookSecret: secretToUse,
+          updatedAt: new Date().toISOString(),
+        });
+      }
+      return jsonResponse({ success: true, data: result });
+    } catch (err) {
+      return jsonResponse(
+        {
+          success: false,
+          error: err instanceof Error ? err.message : 'Failed to register Telegram webhook.',
+        },
+        502,
+      );
+    }
+  }
+
+  // GET /api/telegram/webhook/info
+  if (path === API_ROUTES.TELEGRAM_WEBHOOK_INFO && method === 'GET') {
+    const resolved = await resolveTelegramConfig(env);
+    if (!resolved.botToken) {
+      return jsonResponse(
+        { success: false, error: 'Telegram Bot Token is not configured.' },
+        400,
+      );
+    }
+    const expectedWebhookUrl = `${url.origin.replace(/\/+$/, '')}${API_ROUTES.TELEGRAM_WEBHOOK}`;
+    try {
+      const info = await fetchTelegramWebhookInfo(resolved.botToken, expectedWebhookUrl);
+      return jsonResponse({ success: true, data: info });
+    } catch (err) {
+      return jsonResponse(
+        {
+          success: false,
+          error: err instanceof Error ? err.message : 'Failed to fetch Telegram webhook info.',
+        },
+        502,
+      );
+    }
+  }
+
+  // POST /api/telegram/webhook/delete
+  if (path === API_ROUTES.TELEGRAM_WEBHOOK_DELETE && method === 'POST') {
+    const body = (await parseJsonBody<{ dropPendingUpdates?: boolean }>(request)) || {};
+    const resolved = await resolveTelegramConfig(env);
+    if (!resolved.botToken) {
+      return jsonResponse(
+        { success: false, error: 'Telegram Bot Token is not configured.' },
+        400,
+      );
+    }
+    try {
+      const result = await deleteTelegramWebhook(
+        resolved.botToken,
+        Boolean(body.dropPendingUpdates),
+      );
+      return jsonResponse({ success: true, data: result });
+    } catch (err) {
+      return jsonResponse(
+        {
+          success: false,
+          error: err instanceof Error ? err.message : 'Failed to delete Telegram webhook.',
+        },
+        502,
+      );
+    }
+  }
+
+  // POST /api/telegram/webhook/rotate-secret (atomic: updates Telegram FIRST, then KV)
+  if (path === API_ROUTES.TELEGRAM_WEBHOOK_ROTATE_SECRET && method === 'POST') {
+    if (!kvBound) {
+      return jsonResponse(
+        {
+          success: false,
+          error: 'PANEL_KV is not bound. Cannot rotate webhook secret in stateless mode.',
+        },
+        400,
+      );
+    }
+    const resolved = await resolveTelegramConfig(env);
+    if (!resolved.botToken) {
+      return jsonResponse(
+        { success: false, error: 'Telegram Bot Token is not configured.' },
+        400,
+      );
+    }
+    if (resolved.allowedChatIds.length === 0) {
+      return jsonResponse(
+        {
+          success: false,
+          error: 'Configure at least one Allowed Chat ID before rotating the webhook secret.',
+        },
+        400,
+      );
+    }
+
+    const nextSecret = generateSessionSecret();
+    const webhookUrl = `${url.origin.replace(/\/+$/, '')}${API_ROUTES.TELEGRAM_WEBHOOK}`;
+    try {
+      await registerTelegramWebhook(resolved.botToken, webhookUrl, nextSecret, false);
+      await saveTelegramConfig(env, {
+        enabled: resolved.kvRecord ? resolved.kvRecord.enabled : true,
+        botToken: resolved.kvRecord?.botToken ?? '',
+        allowedChatIds: resolved.allowedChatIds,
+        webhookSecret: nextSecret,
+        updatedAt: new Date().toISOString(),
+      });
+      const updated = await resolveTelegramConfig(env);
+      return jsonResponse({
+        success: true,
+        data: {
+          rotated: true,
+          config: toPublicTelegramConfig(updated, url.origin),
+        },
+      });
+    } catch (err) {
+      return jsonResponse(
+        {
+          success: false,
+          error: err instanceof Error ? err.message : 'Failed to rotate Telegram webhook secret.',
+        },
+        502,
+      );
+    }
+  }
+
+  // POST /api/telegram/test
+  if (path === API_ROUTES.TELEGRAM_TEST && method === 'POST') {
+    const body = (await parseJsonBody<{ chatId?: string }>(request)) || {};
+    const resolved = await resolveTelegramConfig(env);
+    if (!resolved.botToken) {
+      return jsonResponse(
+        { success: false, error: 'Telegram Bot Token is not configured.' },
+        400,
+      );
+    }
+    if (resolved.allowedChatIds.length === 0) {
+      return jsonResponse(
+        { success: false, error: 'Configure at least one Allowed Chat ID first.' },
+        400,
+      );
+    }
+
+    const requestedChatId = typeof body.chatId === 'string' ? body.chatId.trim() : '';
+    const targetChatId = requestedChatId || resolved.allowedChatIds[0];
+    if (!resolved.allowedChatIds.includes(targetChatId)) {
+      return jsonResponse(
+        { success: false, error: 'Target Chat ID must be in the Allowed Chat IDs list.' },
+        400,
+      );
+    }
+
+    try {
+      const result = await sendTelegramTestMessage(resolved.botToken, targetChatId, url.host);
+      return jsonResponse({ success: true, data: result });
+    } catch (err) {
+      return jsonResponse(
+        {
+          success: false,
+          error: err instanceof Error ? err.message : 'Failed to send Telegram test message.',
+        },
+        502,
+      );
+    }
   }
 
   return jsonResponse({ success: false, error: 'API route not found.' }, 404);

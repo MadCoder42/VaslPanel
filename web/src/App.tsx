@@ -290,8 +290,12 @@ function PanelAppShell() {
           <ToolsPage
             settings={draftSettings}
             errors={fieldErrors}
+            kvBound={status.kvBound}
             onChange={handlePatchSettings}
             onSettingsReplaced={handleSettingsReplaced}
+            onRefreshStatus={() => {
+              void api.getStatus().then(setStatus).catch(() => undefined);
+            }}
           />
         )}
       </Layout>

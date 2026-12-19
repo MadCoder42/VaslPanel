@@ -56,6 +56,7 @@ export interface Env {
   FALLBACK_URL?: string;
   TG_BOT_TOKEN?: string;
   TG_CHAT_ID?: string;
+  TG_WEBHOOK_SECRET?: string;
   SESSION_SECRET?: string;
 }
 
@@ -228,6 +229,46 @@ export interface AuthState {
   salt: string;
   sessionSecret: string;
   updatedAt: string;
+}
+
+export type TelegramConfigSource = 'kv' | 'env' | 'none';
+
+export interface TelegramStoredConfig {
+  enabled: boolean;
+  botToken: string;
+  allowedChatIds: string[];
+  webhookSecret: string;
+  updatedAt: string;
+}
+
+export interface TelegramPublicConfig {
+  enabled: boolean;
+  source: TelegramConfigSource;
+  hasBotToken: boolean;
+  maskedBotToken: string;
+  hasWebhookSecret: boolean;
+  allowedChatIds: string[];
+  webhookUrl: string;
+  updatedAt: string | null;
+  ready: boolean;
+}
+
+export interface TelegramConfigUpdatePayload {
+  enabled?: boolean;
+  botToken?: string;
+  clearBotToken?: boolean;
+  allowedChatIds?: string[];
+}
+
+export interface TelegramWebhookInfo {
+  url: string;
+  hasCustomCertificate: boolean;
+  pendingUpdateCount: number;
+  lastErrorDate: number | null;
+  lastErrorMessage: string | null;
+  maxConnections: number | null;
+  allowedUpdates: string[];
+  matchesCurrentHost: boolean;
 }
 
 export interface ChainProxyParsed {

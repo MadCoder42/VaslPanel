@@ -14,6 +14,7 @@ export const SETTINGS_SCHEMA_VERSION = 1;
 export const KV_KEYS = {
   SETTINGS: 'vasl:settings',
   AUTH: 'vasl:auth',
+  TELEGRAM: 'vasl:telegram',
   RATE_LIMIT_PREFIX: 'vasl:rl:',
 } as const;
 
@@ -31,7 +32,16 @@ export const API_ROUTES = {
   TOOLS_CHECK_PROXYIP: '/api/tools/check-proxyip',
   SUBSCRIPTIONS_INFO: '/api/subscriptions/info',
   TELEGRAM_WEBHOOK: '/api/telegram/webhook',
+  TELEGRAM_CONFIG: '/api/telegram/config',
+  TELEGRAM_WEBHOOK_REGISTER: '/api/telegram/webhook/register',
+  TELEGRAM_WEBHOOK_INFO: '/api/telegram/webhook/info',
+  TELEGRAM_WEBHOOK_DELETE: '/api/telegram/webhook/delete',
+  TELEGRAM_WEBHOOK_ROTATE_SECRET: '/api/telegram/webhook/rotate-secret',
+  TELEGRAM_TEST: '/api/telegram/test',
 } as const;
+
+export const TELEGRAM_MAX_WEBHOOK_BYTES = 65_536;
+export const TELEGRAM_MAX_ALLOWED_CHAT_IDS = 20;
 
 export const TLS_PORTS = [443, 8443, 2053, 2083, 2087, 2096] as const;
 export const NON_TLS_PORTS = [80, 8080, 8880, 2052, 2082, 2086, 2095] as const;

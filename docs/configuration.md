@@ -32,8 +32,9 @@ All variables correspond directly to the `Env` interface in `src/shared/types.ts
 | `SUB_PATH` | `2–64` chars (`a-zA-Z0-9_-`) | `sub` | Secret path segment for subscription endpoints (must differ from `PANEL_PATH`). |
 | `PROXY_IP` | Comma-separated `host[:port]` | `""` | Initial list of ProxyIPs (IPv4, domain, or bracketed `[IPv6]:port`). If non-empty, default `outboundMode` becomes `proxyip`; otherwise `direct`. |
 | `FALLBACK_URL` | `http://` or `https://` URL | `""` | Initial reverse-proxy camouflage target for root/unknown paths. If non-empty, default `camouflage.mode` becomes `reverse-proxy`; otherwise `template`. |
-| `TG_BOT_TOKEN` | String | `""` | Optional Telegram Bot token from `@BotFather` to enable `/api/telegram/webhook`. |
-| `TG_CHAT_ID` | String | `""` | Optional Telegram numeric chat ID authorized to interact with the bot. |
+| `TG_BOT_TOKEN` | String | `""` | Optional Telegram Bot token fallback from `@BotFather` (KV `vasl:telegram` takes priority when configured in-panel). |
+| `TG_CHAT_ID` | Comma-separated numeric IDs | `""` | Required (in KV or env) numeric Telegram Chat ID(s) authorized to interact with the bot (fail-closed when empty). |
+| `TG_WEBHOOK_SECRET` | String (`[A-Za-z0-9_-]{16,256}`) | `""` | Required in stateless env-only deployments to verify `X-Telegram-Bot-Api-Secret-Token` (auto-generated 32-byte secret in KV mode). |
 
 ---
 
@@ -45,6 +46,7 @@ Defined in `KV_KEYS` (`src/shared/constants.ts`):
 | --- | --- | --- |
 | `vasl:settings` | `PanelSettings` (JSON) | All panel configuration, routing, anti-DPI, WARP accounts, and camouflage settings. |
 | `vasl:auth` | `AuthState` (JSON) | Salted password hash (`passwordHash`, `salt`), `sessionSecret`, and `updatedAt` timestamp. |
+| `vasl:telegram` | `TelegramStoredConfig` (JSON) | Isolated Telegram bot credentials (`enabled`, `botToken`, `allowedChatIds`, 32-byte `webhookSecret`, `updatedAt`), excluded from settings backups. |
 | `vasl:rl:<client-ip>` | Counter / TTL entry | Brute-force protection on login endpoints. Allows up to **8 attempts** per **300 seconds (5 minutes)**. |
 
 ---

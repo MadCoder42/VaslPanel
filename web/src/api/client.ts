@@ -5,6 +5,9 @@ import type {
   PanelStatusResponse,
   ProxyCheckResult,
   SubscriptionUrls,
+  TelegramConfigUpdatePayload,
+  TelegramPublicConfig,
+  TelegramWebhookInfo,
   WarpConfig,
 } from '@shared/types';
 
@@ -154,6 +157,57 @@ export const api = {
   getSubscriptionUrls(): Promise<SubscriptionUrls> {
     return request<SubscriptionUrls>(API_ROUTES.SUBSCRIPTIONS_INFO, {
       method: 'GET',
+    });
+  },
+
+  getTelegramConfig(): Promise<TelegramPublicConfig> {
+    return request<TelegramPublicConfig>(API_ROUTES.TELEGRAM_CONFIG, {
+      method: 'GET',
+    });
+  },
+
+  saveTelegramConfig(payload: TelegramConfigUpdatePayload): Promise<TelegramPublicConfig> {
+    return request<TelegramPublicConfig>(API_ROUTES.TELEGRAM_CONFIG, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  registerTelegramWebhook(
+    dropPendingUpdates = false,
+  ): Promise<{ registered: true; webhookUrl: string }> {
+    return request<{ registered: true; webhookUrl: string }>(API_ROUTES.TELEGRAM_WEBHOOK_REGISTER, {
+      method: 'POST',
+      body: JSON.stringify({ dropPendingUpdates }),
+    });
+  },
+
+  getTelegramWebhookInfo(): Promise<TelegramWebhookInfo> {
+    return request<TelegramWebhookInfo>(API_ROUTES.TELEGRAM_WEBHOOK_INFO, {
+      method: 'GET',
+    });
+  },
+
+  deleteTelegramWebhook(dropPendingUpdates = false): Promise<{ deleted: true }> {
+    return request<{ deleted: true }>(API_ROUTES.TELEGRAM_WEBHOOK_DELETE, {
+      method: 'POST',
+      body: JSON.stringify({ dropPendingUpdates }),
+    });
+  },
+
+  rotateTelegramWebhookSecret(): Promise<{ rotated: true; config: TelegramPublicConfig }> {
+    return request<{ rotated: true; config: TelegramPublicConfig }>(
+      API_ROUTES.TELEGRAM_WEBHOOK_ROTATE_SECRET,
+      {
+        method: 'POST',
+      },
+    );
+  },
+
+  sendTelegramTestMessage(chatId?: string): Promise<{ sent: true; chatId: string }> {
+    return request<{ sent: true; chatId: string }>(API_ROUTES.TELEGRAM_TEST, {
+      method: 'POST',
+      body: JSON.stringify(chatId ? { chatId } : {}),
     });
   },
 };

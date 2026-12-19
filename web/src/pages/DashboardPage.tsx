@@ -192,8 +192,17 @@ export function DashboardPage({
           <div class="mt-2 text-lg font-bold text-slate-900 dark:text-white">
             {status.telegramEnabled ? t('dashTelegramReady') : t('dashTelegramOff')}
           </div>
-          <div class="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            {status.telegramEnabled ? '/api/telegram/webhook' : 'TG_BOT_TOKEN'}
+          <div class="mt-2 flex items-center justify-between gap-2">
+            <span class="truncate font-mono text-xs text-slate-500 dark:text-slate-400" dir="ltr">
+              /api/telegram/webhook
+            </span>
+            <button
+              type="button"
+              onClick={() => onNavigate('tools')}
+              class="shrink-0 text-xs font-semibold text-brand-600 transition hover:text-brand-500 dark:text-brand-400"
+            >
+              {t('dashTelegramConfigure')}
+            </button>
           </div>
         </div>
       </div>

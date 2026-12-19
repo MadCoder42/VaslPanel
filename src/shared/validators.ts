@@ -348,3 +348,47 @@ export function validateSettings(settings: PanelSettings): Record<string, string
 
   return errors;
 }
+
+const TELEGRAM_BOT_TOKEN_REGEX = /^\d{5,20}:[A-Za-z0-9_-]{20,100}$/;
+const TELEGRAM_CHAT_ID_REGEX = /^-?\d{1,20}$/;
+const TELEGRAM_WEBHOOK_SECRET_REGEX = /^[A-Za-z0-9_-]{16,256}$/;
+
+export function isValidTelegramBotToken(token: string): boolean {
+  return TELEGRAM_BOT_TOKEN_REGEX.test(token.trim());
+}
+
+export function isValidTelegramChatId(chatId: string): boolean {
+  return TELEGRAM_CHAT_ID_REGEX.test(chatId.trim());
+}
+
+export function isValidTelegramWebhookSecret(secret: string): boolean {
+  return TELEGRAM_WEBHOOK_SECRET_REGEX.test(secret.trim());
+}
+
+export function parseTelegramChatIds(raw: string | readonly string[] | undefined | null): string[] {
+  if (!raw) return [];
+  const items = typeof raw === 'string' ? raw.split(/[\s,]+/) : raw;
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of items) {
+    const cleaned = String(item).trim();
+    if (cleaned && !seen.has(cleaned)) {
+      seen.add(cleaned);
+      out.push(cleaned);
+    }
+  }
+  return out;
+}
+
+export function maskTelegramBotToken(token: string): string {
+  const trimmed = token.trim();
+  if (!trimmed) return '';
+  const colonIdx = trimmed.indexOf(':');
+  if (colonIdx === -1) {
+    return trimmed.length <= 4 ? '••••' : `••••${trimmed.slice(-4)}`;
+  }
+  const botId = trimmed.slice(0, colonIdx);
+  const secretPart = trimmed.slice(colonIdx + 1);
+  const suffix = secretPart.length > 4 ? secretPart.slice(-4) : '';
+  return `${botId}:••••${suffix}`;
+}

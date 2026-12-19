@@ -1,7 +1,7 @@
 import { KV_KEYS } from '../shared/constants';
 import { createDefaultSettings, mergeSettings } from '../shared/defaults';
-import type { AuthState, Env, PanelSettings } from '../shared/types';
-import { sanitizePathSegment } from '../shared/validators';
+import type { AuthState, Env, PanelSettings, TelegramStoredConfig } from '../shared/types';
+import { parseTelegramChatIds, sanitizePathSegment } from '../shared/validators';
 
 export function isKvBound(env: Env): boolean {
   return Boolean(
@@ -102,6 +102,41 @@ export async function saveAuthState(env: Env, auth: AuthState): Promise<void> {
     );
   }
   await env.PANEL_KV.put(KV_KEYS.AUTH, JSON.stringify(auth));
+}
+
+export async function getTelegramConfig(env: Env): Promise<TelegramStoredConfig | null> {
+  if (!isKvBound(env) || !env.PANEL_KV) {
+    return null;
+  }
+
+  try {
+    const raw = await env.PANEL_KV.get(KV_KEYS.TELEGRAM);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<TelegramStoredConfig>;
+    if (!parsed || typeof parsed !== 'object') return null;
+
+    return {
+      enabled: Boolean(parsed.enabled),
+      botToken: typeof parsed.botToken === 'string' ? parsed.botToken.trim() : '',
+      allowedChatIds: parseTelegramChatIds(parsed.allowedChatIds),
+      webhookSecret: typeof parsed.webhookSecret === 'string' ? parsed.webhookSecret.trim() : '',
+      updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function saveTelegramConfig(
+  env: Env,
+  config: TelegramStoredConfig,
+): Promise<void> {
+  if (!isKvBound(env) || !env.PANEL_KV) {
+    throw new Error(
+      'PANEL_KV is not bound. Bind a Cloudflare KV namespace named PANEL_KV to store Telegram settings.',
+    );
+  }
+  await env.PANEL_KV.put(KV_KEYS.TELEGRAM, JSON.stringify(config));
 }
 
 export async function isInitialized(

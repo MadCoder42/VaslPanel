@@ -267,32 +267,49 @@ curl -H "Accept: application/dns-json" \
 
 ---
 
-## 6. Optional Telegram Bot Webhook
+## 6. Hardened Telegram Bot & Webhook Management
 
-If you set both `TG_BOT_TOKEN` and `TG_CHAT_ID` as Worker/Pages secrets, Vasl Panel activates the Telegram Bot webhook at:
+Vasl Panel lets you configure and manage the Telegram admin bot directly from **Tools → Telegram Bot & Secured Webhook** (persisted in isolated KV key `vasl:telegram`, completely excluded from `PanelSettings` and JSON backups) or via Cloudflare Worker/Pages secrets (`TG_BOT_TOKEN`, `TG_CHAT_ID`, `TG_WEBHOOK_SECRET`).
+
+### Authenticated Admin Management Endpoints
+
+All endpoints below require an authenticated admin session cookie (`vasl_session`):
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/telegram/config` | Returns redacted Telegram config (`maskedBotToken`, `hasWebhookSecret`, `allowedChatIds`, `webhookUrl`, `ready`). Raw secrets are never returned. |
+| `PUT` | `/api/telegram/config` | Saves `{ enabled, botToken?, clearBotToken?, allowedChatIds }` to `vasl:telegram` and auto-generates a 32-byte Base64URL `webhookSecret` if absent. |
+| `POST` | `/api/telegram/webhook/register` | Registers `https://<host>/api/telegram/webhook` with Telegram `setWebhook` (`secret_token`, `allowed_updates: ["message"]`, optional `dropPendingUpdates`). Requires token + ≥1 Allowed Chat ID. |
+| `GET` | `/api/telegram/webhook/info` | Calls Telegram `getWebhookInfo` and returns sanitized diagnostics (`url`, `pendingUpdateCount`, `lastErrorMessage`, `matchesCurrentHost`). |
+| `POST` | `/api/telegram/webhook/rotate-secret` | Generates a new 32-byte secret, syncs Telegram `setWebhook` first, and persists to KV only after Telegram confirms `ok: true`. |
+| `POST` | `/api/telegram/webhook/delete` | Calls Telegram `deleteWebhook` (optional `dropPendingUpdates`). |
+| `POST` | `/api/telegram/test` | Sends a verification message to an Allowed Chat ID. |
+
+### Incoming Webhook Endpoint
 
 ```text
 POST https://<your-domain>/api/telegram/webhook
 ```
 
-### Setup Steps
+### Security Model (Fail-Closed)
 
-1. Message [@BotFather](https://t.me/BotFather) on Telegram, run `/newbot`, and copy the **Bot Token**.
-2. Find your numeric Telegram **Chat ID** (e.g., via `@userinfobot`).
-3. Add both secrets to your Cloudflare Worker or Pages deployment:
+1. **Mandatory `X-Telegram-Bot-Api-Secret-Token`:** Verified using constant-time comparison (`constantTimeEqual`). Non-POST requests, disabled/unconfigured bots, missing/mismatched secret tokens, or payloads larger than **64 KB** all return a stealth `404 Not Found`.
+2. **Mandatory Allowed Chat ID Allowlist:** Supports 1–20 numeric Chat IDs (comma/newline separated). If empty or mismatched, the webhook silently ignores the update with zero outbound Telegram API calls.
+3. **HTML Escaping & Token Redaction:** All dynamic HTML values in bot replies are escaped, and bot tokens are scrubbed from all upstream error messages.
+
+### CLI Setup (Stateless / Env-Only Alternative)
+
+1. Message [@BotFather](https://t.me/BotFather), run `/newbot`, and copy the **Bot Token**.
+2. Find your numeric **Chat ID** (e.g., via `@userinfobot`) and generate a random secret (≥16 chars of `[A-Za-z0-9_-]`).
+3. Add all three secrets:
    ```bash
    npx wrangler secret put TG_BOT_TOKEN
    npx wrangler secret put TG_CHAT_ID
+   npx wrangler secret put TG_WEBHOOK_SECRET
    ```
-4. Register the webhook URL with the Telegram Bot API:
+4. Register the webhook with `secret_token` and `allowed_updates`:
    ```bash
    curl -X POST "https://api.telegram.org/bot<TG_BOT_TOKEN>/setWebhook" \
      -H "Content-Type: application/json" \
-     -d '{"url": "https://<your-domain>/api/telegram/webhook"}'
+     -d '{"url": "https://<your-domain>/api/telegram/webhook", "secret_token": "<TG_WEBHOOK_SECRET>", "allowed_updates": ["message"]}'
    ```
-5. Verify registration:
-   ```bash
-   curl "https://api.telegram.org/bot<TG_BOT_TOKEN>/getWebhookInfo"
-   ```
-
-> **Security Note:** Incoming webhook updates are strictly verified against `TG_CHAT_ID`. Messages from any unauthorized Telegram user or group are ignored.
