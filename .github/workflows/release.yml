@@ -32,13 +32,13 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Run TypeScript typecheck
-        run: npm run typecheck
-
       - name: Build obfuscated Worker & Pages bundles
         env:
           VASL_VERSION: ${{ github.ref_name }}
         run: npm run build
+
+      - name: Run TypeScript typecheck
+        run: npm run typecheck
 
       - name: Run full test suite & plaintext leak audit
         env:
