@@ -1,11 +1,12 @@
-import { bytesToBase64 } from '../auth/crypto';
+import { bytesToBase64, constantTimeEqual } from '../auth/crypto';
+import { DEFAULT_STATELESS_SUB_TOKEN } from '../shared/defaults';
 import type {
   PanelSettings,
   SubscriptionCore,
   SubscriptionUrls,
   WarpOutputCore,
 } from '../shared/types';
-import { sanitizePathSegment } from '../shared/validators';
+import { isValidSubToken, sanitizePathSegment } from '../shared/validators';
 import { generateClashWarpYaml, generateClashYaml } from './clash';
 import { generateSingboxConfig, generateSingboxWarpConfig } from './singbox';
 import { generateNormalBase64 } from './uri';
@@ -13,6 +14,24 @@ import { generateWireGuardConf } from './wireguard';
 import { generateXrayConfigs, generateXrayWarpConfigs } from './xray';
 
 const textEncoder = new TextEncoder();
+
+export function buildSubscriptionProfilePrefix(profileTitle: string): string {
+  const trimmed = (profileTitle || '').trim();
+  if (!trimmed || /^vasl\s+panel$/i.test(trimmed)) {
+    return 'Vasl';
+  }
+  const cleaned = trimmed
+    .replace(/[#?/\\"'%]+/g, '')
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return cleaned || 'Vasl';
+}
+
+export function buildSubscriptionTitle(settings: PanelSettings, label: string): string {
+  const prefix = buildSubscriptionProfilePrefix(settings.profileTitle);
+  return `${prefix}-${label}`;
+}
 
 export function detectCoreFromUserAgent(ua: string): SubscriptionCore {
   const lower = (ua || '').toLowerCase();
@@ -44,28 +63,38 @@ export function buildSubscriptionUrls(
 ): SubscriptionUrls {
   const cleanOrigin = origin.replace(/\/+$/, '');
   const subPath = sanitizePathSegment(settings.subPath) || 'sub';
+  const subToken = isValidSubToken(settings.subToken || '')
+    ? settings.subToken.trim()
+    : DEFAULT_STATELESS_SUB_TOKEN;
   const base = `${cleanOrigin}/${subPath}`;
 
+  const withTag = (pathSuffix: string, label: string, query = ''): string => {
+    const title = buildSubscriptionTitle(settings, label);
+    const fragment = encodeURIComponent(title);
+    const route = pathSuffix ? `${base}/${pathSuffix}/${subToken}` : `${base}/${subToken}`;
+    return `${route}${query}#${fragment}`;
+  };
+
   return {
-    auto: base,
-    normal: `${base}/normal`,
-    xray: `${base}/xray`,
-    singbox: `${base}/singbox`,
-    clash: `${base}/clash`,
-    antiDpi: `${base}/anti-dpi`,
-    sniSpoof: `${base}/sni-spoof`,
-    pattngXray: `${base}/pattng/xray`,
-    pattngAntiDpi: `${base}/pattng/anti-dpi`,
-    pattngSniSpoof: `${base}/pattng/sni-spoof`,
-    pattngPsiphonXray: `${base}/pattng/psiphon-xray`,
-    pattngPsiphonAntiDpi: `${base}/pattng/psiphon-anti-dpi`,
-    pattngPsiphonSniSpoof: `${base}/pattng/psiphon-sni-spoof`,
-    pattngWarp: `${base}/pattng/warp`,
-    warpXray: `${base}/warp?core=xray`,
-    warpSingbox: `${base}/warp?core=singbox`,
-    warpClash: `${base}/warp?core=clash`,
-    warpWireguard: `${base}/warp?core=wg`,
-    warpAmnezia: `${base}/warp?core=amnezia`,
+    auto: withTag('', 'Auto'),
+    normal: withTag('normal', 'Normal'),
+    xray: withTag('xray', 'Xray'),
+    singbox: withTag('singbox', 'Singbox'),
+    clash: withTag('clash', 'Clash'),
+    antiDpi: withTag('anti-dpi', 'Anti-DPI'),
+    sniSpoof: withTag('sni-spoof', 'SNI-Spoof'),
+    pattngXray: withTag('pattng/xray', 'Pattng-Xray'),
+    pattngAntiDpi: withTag('pattng/anti-dpi', 'Pattng-Anti-DPI'),
+    pattngSniSpoof: withTag('pattng/sni-spoof', 'Pattng-SNI-Spoof'),
+    pattngPsiphonXray: withTag('pattng/psiphon-xray', 'Pattng-Psiphon-Xray'),
+    pattngPsiphonAntiDpi: withTag('pattng/psiphon-anti-dpi', 'Pattng-Psiphon-Anti-DPI'),
+    pattngPsiphonSniSpoof: withTag('pattng/psiphon-sni-spoof', 'Pattng-Psiphon-SNI-Spoof'),
+    pattngWarp: withTag('pattng/warp', 'Pattng-WARP'),
+    warpXray: withTag('warp', 'WARP-Xray', '?core=xray'),
+    warpSingbox: withTag('warp', 'WARP-Singbox', '?core=singbox'),
+    warpClash: withTag('warp', 'WARP-Clash', '?core=clash'),
+    warpWireguard: withTag('warp', 'WARP-WireGuard', '?core=wg'),
+    warpAmnezia: withTag('warp', 'WARP-AmneziaWG', '?core=amnezia'),
     doh: `${cleanOrigin}/dns-query`,
   };
 }
@@ -74,8 +103,9 @@ function buildSubscriptionHeaders(
   settings: PanelSettings,
   contentType: string,
   filename: string,
+  profileTitle: string,
 ): Headers {
-  const titleB64 = bytesToBase64(textEncoder.encode(settings.profileTitle));
+  const titleB64 = bytesToBase64(textEncoder.encode(profileTitle));
   const headers = new Headers({
     'content-type': contentType,
     'profile-title': `base64:${titleB64}`,
@@ -87,13 +117,36 @@ function buildSubscriptionHeaders(
   return headers;
 }
 
+const WARP_CORE_LABELS: Record<WarpOutputCore, string> = {
+  xray: 'WARP-Xray',
+  singbox: 'WARP-Singbox',
+  clash: 'WARP-Clash',
+  wg: 'WARP-WireGuard',
+  amnezia: 'WARP-AmneziaWG',
+};
+
 export function handleSubscriptionRequest(
   request: Request,
   settings: PanelSettings,
   host: string,
   suffix: string,
 ): Response {
-  const cleanSuffix = suffix.replace(/^\/+|\/+$/g, '').toLowerCase();
+  const expectedToken = (settings.subToken || '').trim();
+  const rawSegments = suffix
+    .replace(/^\/+|\/+$/g, '')
+    .split('/')
+    .filter(Boolean);
+
+  if (!expectedToken || !isValidSubToken(expectedToken) || rawSegments.length === 0) {
+    return new Response('Not Found', { status: 404 });
+  }
+
+  const providedToken = rawSegments[rawSegments.length - 1];
+  if (!constantTimeEqual(providedToken, expectedToken)) {
+    return new Response('Not Found', { status: 404 });
+  }
+
+  const cleanRoute = rawSegments.slice(0, -1).join('/').toLowerCase();
   const url = new URL(request.url);
 
   type SubscriptionRouteMode =
@@ -106,29 +159,33 @@ export function handleSubscriptionRequest(
     | 'pattng/psiphon-sni-spoof'
     | 'pattng/warp';
 
+  const isAutoRoute = cleanRoute === '';
   let mode: SubscriptionRouteMode;
-  if (!cleanSuffix) {
+  if (isAutoRoute) {
     mode = detectCoreFromUserAgent(request.headers.get('user-agent') || '');
   } else if (
-    cleanSuffix === 'normal' ||
-    cleanSuffix === 'xray' ||
-    cleanSuffix === 'singbox' ||
-    cleanSuffix === 'clash' ||
-    cleanSuffix === 'anti-dpi' ||
-    cleanSuffix === 'sni-spoof' ||
-    cleanSuffix === 'pattng/xray' ||
-    cleanSuffix === 'pattng/anti-dpi' ||
-    cleanSuffix === 'pattng/sni-spoof' ||
-    cleanSuffix === 'pattng/psiphon-xray' ||
-    cleanSuffix === 'pattng/psiphon-anti-dpi' ||
-    cleanSuffix === 'pattng/psiphon-sni-spoof' ||
-    cleanSuffix === 'pattng/warp' ||
-    cleanSuffix === 'warp'
+    cleanRoute === 'normal' ||
+    cleanRoute === 'xray' ||
+    cleanRoute === 'singbox' ||
+    cleanRoute === 'clash' ||
+    cleanRoute === 'anti-dpi' ||
+    cleanRoute === 'sni-spoof' ||
+    cleanRoute === 'pattng/xray' ||
+    cleanRoute === 'pattng/anti-dpi' ||
+    cleanRoute === 'pattng/sni-spoof' ||
+    cleanRoute === 'pattng/psiphon-xray' ||
+    cleanRoute === 'pattng/psiphon-anti-dpi' ||
+    cleanRoute === 'pattng/psiphon-sni-spoof' ||
+    cleanRoute === 'pattng/warp' ||
+    cleanRoute === 'warp'
   ) {
-    mode = cleanSuffix;
+    mode = cleanRoute;
   } else {
     return new Response('Unknown subscription format.', { status: 404 });
   }
+
+  const titleFor = (label: string): string =>
+    buildSubscriptionTitle(settings, isAutoRoute ? 'Auto' : label);
 
   try {
     if (mode === 'normal') {
@@ -139,6 +196,7 @@ export function handleSubscriptionRequest(
           settings,
           'text/plain; charset=utf-8',
           'profile.txt',
+          titleFor('Normal'),
         ),
       });
     }
@@ -155,6 +213,7 @@ export function handleSubscriptionRequest(
           settings,
           'application/json; charset=utf-8',
           'config.json',
+          titleFor('Xray'),
         ),
       });
     }
@@ -171,6 +230,7 @@ export function handleSubscriptionRequest(
           settings,
           'application/json; charset=utf-8',
           'config.json',
+          titleFor('Anti-DPI'),
         ),
       });
     }
@@ -187,6 +247,7 @@ export function handleSubscriptionRequest(
           settings,
           'application/json; charset=utf-8',
           'config.json',
+          titleFor('SNI-Spoof'),
         ),
       });
     }
@@ -203,6 +264,7 @@ export function handleSubscriptionRequest(
           settings,
           'application/json; charset=utf-8',
           'config.json',
+          titleFor('Pattng-Xray'),
         ),
       });
     }
@@ -219,6 +281,7 @@ export function handleSubscriptionRequest(
           settings,
           'application/json; charset=utf-8',
           'config.json',
+          titleFor('Pattng-Anti-DPI'),
         ),
       });
     }
@@ -235,6 +298,7 @@ export function handleSubscriptionRequest(
           settings,
           'application/json; charset=utf-8',
           'config.json',
+          titleFor('Pattng-SNI-Spoof'),
         ),
       });
     }
@@ -251,6 +315,7 @@ export function handleSubscriptionRequest(
           settings,
           'application/json; charset=utf-8',
           'config.json',
+          titleFor('Pattng-Psiphon-Xray'),
         ),
       });
     }
@@ -267,6 +332,7 @@ export function handleSubscriptionRequest(
           settings,
           'application/json; charset=utf-8',
           'config.json',
+          titleFor('Pattng-Psiphon-Anti-DPI'),
         ),
       });
     }
@@ -283,6 +349,7 @@ export function handleSubscriptionRequest(
           settings,
           'application/json; charset=utf-8',
           'config.json',
+          titleFor('Pattng-Psiphon-SNI-Spoof'),
         ),
       });
     }
@@ -295,6 +362,7 @@ export function handleSubscriptionRequest(
           settings,
           'application/json; charset=utf-8',
           'config.json',
+          titleFor('Pattng-WARP'),
         ),
       });
     }
@@ -307,6 +375,7 @@ export function handleSubscriptionRequest(
           settings,
           'application/json; charset=utf-8',
           'config.json',
+          titleFor('Singbox'),
         ),
       });
     }
@@ -319,6 +388,7 @@ export function handleSubscriptionRequest(
           settings,
           'text/yaml; charset=utf-8',
           'profile.yaml',
+          titleFor('Clash'),
         ),
       });
     }
@@ -332,6 +402,7 @@ export function handleSubscriptionRequest(
       rawCore === 'amnezia'
         ? rawCore
         : 'xray';
+    const warpTitle = buildSubscriptionTitle(settings, WARP_CORE_LABELS[core]);
 
     if (core === 'xray') {
       const body = JSON.stringify(generateXrayWarpConfigs(settings), null, 2);
@@ -341,6 +412,7 @@ export function handleSubscriptionRequest(
           settings,
           'application/json; charset=utf-8',
           'config.json',
+          warpTitle,
         ),
       });
     }
@@ -353,6 +425,7 @@ export function handleSubscriptionRequest(
           settings,
           'application/json; charset=utf-8',
           'config.json',
+          warpTitle,
         ),
       });
     }
@@ -365,6 +438,7 @@ export function handleSubscriptionRequest(
           settings,
           'text/yaml; charset=utf-8',
           'profile.yaml',
+          warpTitle,
         ),
       });
     }
@@ -376,6 +450,7 @@ export function handleSubscriptionRequest(
         settings,
         'text/plain; charset=utf-8',
         'tunnel.conf',
+        warpTitle,
       ),
     });
   } catch (err) {

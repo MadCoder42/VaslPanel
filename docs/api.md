@@ -167,20 +167,20 @@ Returns all computed subscription and service URLs (`SubscriptionUrls`) for the 
     "xray": "https://cdn.example.com/sub/xray",
     "singbox": "https://cdn.example.com/sub/singbox",
     "clash": "https://cdn.example.com/sub/clash",
-    "antiDpi": "https://cdn.example.com/sub/anti-dpi",
-    "sniSpoof": "https://cdn.example.com/sub/sni-spoof",
-    "pattngXray": "https://cdn.example.com/sub/pattng/xray",
-    "pattngAntiDpi": "https://cdn.example.com/sub/pattng/anti-dpi",
-    "pattngSniSpoof": "https://cdn.example.com/sub/pattng/sni-spoof",
-    "pattngPsiphonXray": "https://cdn.example.com/sub/pattng/psiphon-xray",
-    "pattngPsiphonAntiDpi": "https://cdn.example.com/sub/pattng/psiphon-anti-dpi",
-    "pattngPsiphonSniSpoof": "https://cdn.example.com/sub/pattng/psiphon-sni-spoof",
-    "pattngWarp": "https://cdn.example.com/sub/pattng/warp",
-    "warpXray": "https://cdn.example.com/sub/warp?core=xray",
-    "warpSingbox": "https://cdn.example.com/sub/warp?core=singbox",
-    "warpClash": "https://cdn.example.com/sub/warp?core=clash",
-    "warpWireguard": "https://cdn.example.com/sub/warp?core=wg",
-    "warpAmnezia": "https://cdn.example.com/sub/warp?core=amnezia",
+    "antiDpi": "https://cdn.example.com/sub/anti-dpi/FUoJcYUgIzC2UzFu#Vasl-Anti-DPI",
+    "sniSpoof": "https://cdn.example.com/sub/sni-spoof/FUoJcYUgIzC2UzFu#Vasl-SNI-Spoof",
+    "pattngXray": "https://cdn.example.com/sub/pattng/xray/FUoJcYUgIzC2UzFu#Vasl-Pattng-Xray",
+    "pattngAntiDpi": "https://cdn.example.com/sub/pattng/anti-dpi/FUoJcYUgIzC2UzFu#Vasl-Pattng-Anti-DPI",
+    "pattngSniSpoof": "https://cdn.example.com/sub/pattng/sni-spoof/FUoJcYUgIzC2UzFu#Vasl-Pattng-SNI-Spoof",
+    "pattngPsiphonXray": "https://cdn.example.com/sub/pattng/psiphon-xray/FUoJcYUgIzC2UzFu#Vasl-Pattng-Psiphon-Xray",
+    "pattngPsiphonAntiDpi": "https://cdn.example.com/sub/pattng/psiphon-anti-dpi/FUoJcYUgIzC2UzFu#Vasl-Pattng-Psiphon-Anti-DPI",
+    "pattngPsiphonSniSpoof": "https://cdn.example.com/sub/pattng/psiphon-sni-spoof/FUoJcYUgIzC2UzFu#Vasl-Pattng-Psiphon-SNI-Spoof",
+    "pattngWarp": "https://cdn.example.com/sub/pattng/warp/FUoJcYUgIzC2UzFu#Vasl-Pattng-WARP",
+    "warpXray": "https://cdn.example.com/sub/warp/FUoJcYUgIzC2UzFu?core=xray#Vasl-WARP-Xray",
+    "warpSingbox": "https://cdn.example.com/sub/warp/FUoJcYUgIzC2UzFu?core=singbox#Vasl-WARP-Singbox",
+    "warpClash": "https://cdn.example.com/sub/warp/FUoJcYUgIzC2UzFu?core=clash#Vasl-WARP-Clash",
+    "warpWireguard": "https://cdn.example.com/sub/warp/FUoJcYUgIzC2UzFu?core=wg#Vasl-WARP-WireGuard",
+    "warpAmnezia": "https://cdn.example.com/sub/warp/FUoJcYUgIzC2UzFu?core=amnezia#Vasl-WARP-AmneziaWG",
     "doh": "https://cdn.example.com/dns-query"
   }
 }
@@ -190,9 +190,9 @@ Returns all computed subscription and service URLs (`SubscriptionUrls`) for the 
 
 ## 4. Subscription Endpoints
 
-Subscriptions are mounted under your configured `subPath` (default `sub`). They are **unauthenticated** by design so proxy clients can auto-refresh them on schedule, protected instead by keeping `subPath` secret.
+Subscriptions are mounted under `/<subPath>` (default `sub`) and protected by a mandatory, case-sensitive 16-character alphanumeric `subToken` appended to every subscription URL (`/<subPath>/<route>/<subToken>#<Prefix>-<Name>`). Requests without a valid `subToken` return fail-closed `404 Not Found`. Regenerating `subToken` in the Subscriptions Hub immediately revokes all previous links. Each response also syncs its Base64 `profile-title` header with its `#<Prefix>-<Name>` fragment.
 
-### Auto-Detect Endpoint: `GET /<subPath>`
+### Auto-Detect Endpoint: `GET /<subPath>/<subToken>`
 Inspects the incoming `User-Agent` header to automatically return the ideal format for the requesting client:
 
 | Detected `User-Agent` Pattern | Served Format (`SubscriptionCore`) | Content-Type |

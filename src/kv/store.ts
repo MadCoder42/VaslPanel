@@ -1,7 +1,7 @@
 import { KV_KEYS } from '../shared/constants';
-import { createDefaultSettings, mergeSettings } from '../shared/defaults';
+import { createDefaultSettings, generateRandomToken, mergeSettings } from '../shared/defaults';
 import type { AuthState, Env, PanelSettings, TelegramStoredConfig } from '../shared/types';
-import { parseTelegramChatIds, sanitizePathSegment } from '../shared/validators';
+import { isValidSubToken, parseTelegramChatIds, sanitizePathSegment } from '../shared/validators';
 
 export function isKvBound(env: Env): boolean {
   return Boolean(
@@ -35,6 +35,14 @@ export async function getSettings(env: Env): Promise<PanelSettings> {
     const merged = mergeSettings(defaults, parsed);
     merged.panelPath = sanitizePathSegment(merged.panelPath) || 'panel';
     merged.subPath = sanitizePathSegment(merged.subPath) || 'sub';
+    if (!parsed.subToken || !isValidSubToken(parsed.subToken)) {
+      merged.subToken = generateRandomToken(16);
+      try {
+        await env.PANEL_KV.put(KV_KEYS.SETTINGS, JSON.stringify(merged));
+      } catch {
+        // Ignore transient KV write errors; still return upgraded settings
+      }
+    }
     return merged;
   } catch {
     return createDefaultSettings(env, { randomCredentials: false });

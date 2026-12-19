@@ -22,8 +22,13 @@ const DOMAIN_REGEX =
   /^(?=.{1,253}$)(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,63}$/;
 
 const PATH_SEGMENT_REGEX = /^[a-zA-Z0-9_-]{2,64}$/;
+const SUB_TOKEN_REGEX = /^[A-Za-z0-9]{16}$/;
 
 const RANGE_REGEX = /^\d+(?:-\d+)?$/;
+
+export function isValidSubToken(value: string): boolean {
+  return SUB_TOKEN_REGEX.test(value.trim());
+}
 
 export function isValidUuid(value: string): boolean {
   return UUID_REGEX.test(value.trim());
@@ -150,6 +155,10 @@ export function validateSettings(settings: PanelSettings): Record<string, string
 
   if (sanitizePathSegment(settings.panelPath) === sanitizePathSegment(settings.subPath)) {
     errors.subPath = 'Subscription path must be different from panel path.';
+  }
+
+  if (!isValidSubToken(settings.subToken || '')) {
+    errors.subToken = 'Subscription token must be exactly 16 alphanumeric characters.';
   }
 
   if (!isValidUuid(settings.uuid)) {

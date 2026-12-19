@@ -34,26 +34,27 @@ function makeStatus(overrides?: Partial<PanelStatusResponse>): PanelStatusRespon
 
 function makeSubs(): SubscriptionUrls {
   const base = 'https://edge.vasl.test/sub';
+  const token = 'FUoJcYUgIzC2UzFu';
   return {
-    auto: base,
-    normal: `${base}/normal`,
-    xray: `${base}/xray`,
-    singbox: `${base}/singbox`,
-    clash: `${base}/clash`,
-    antiDpi: `${base}/anti-dpi`,
-    sniSpoof: `${base}/sni-spoof`,
-    pattngXray: `${base}/pattng/xray`,
-    pattngAntiDpi: `${base}/pattng/anti-dpi`,
-    pattngSniSpoof: `${base}/pattng/sni-spoof`,
-    pattngPsiphonXray: `${base}/pattng/psiphon-xray`,
-    pattngPsiphonAntiDpi: `${base}/pattng/psiphon-anti-dpi`,
-    pattngPsiphonSniSpoof: `${base}/pattng/psiphon-sni-spoof`,
-    pattngWarp: `${base}/pattng/warp`,
-    warpXray: `${base}/warp?core=xray`,
-    warpSingbox: `${base}/warp?core=singbox`,
-    warpClash: `${base}/warp?core=clash`,
-    warpWireguard: `${base}/warp?core=wg`,
-    warpAmnezia: `${base}/warp?core=amnezia`,
+    auto: `${base}/${token}#Vasl-Auto`,
+    normal: `${base}/normal/${token}#Vasl-Normal`,
+    xray: `${base}/xray/${token}#Vasl-Xray`,
+    singbox: `${base}/singbox/${token}#Vasl-Singbox`,
+    clash: `${base}/clash/${token}#Vasl-Clash`,
+    antiDpi: `${base}/anti-dpi/${token}#Vasl-Anti-DPI`,
+    sniSpoof: `${base}/sni-spoof/${token}#Vasl-SNI-Spoof`,
+    pattngXray: `${base}/pattng/xray/${token}#Vasl-Pattng-Xray`,
+    pattngAntiDpi: `${base}/pattng/anti-dpi/${token}#Vasl-Pattng-Anti-DPI`,
+    pattngSniSpoof: `${base}/pattng/sni-spoof/${token}#Vasl-Pattng-SNI-Spoof`,
+    pattngPsiphonXray: `${base}/pattng/psiphon-xray/${token}#Vasl-Pattng-Psiphon-Xray`,
+    pattngPsiphonAntiDpi: `${base}/pattng/psiphon-anti-dpi/${token}#Vasl-Pattng-Psiphon-Anti-DPI`,
+    pattngPsiphonSniSpoof: `${base}/pattng/psiphon-sni-spoof/${token}#Vasl-Pattng-Psiphon-SNI-Spoof`,
+    pattngWarp: `${base}/pattng/warp/${token}#Vasl-Pattng-WARP`,
+    warpXray: `${base}/warp/${token}?core=xray#Vasl-WARP-Xray`,
+    warpSingbox: `${base}/warp/${token}?core=singbox#Vasl-WARP-Singbox`,
+    warpClash: `${base}/warp/${token}?core=clash#Vasl-WARP-Clash`,
+    warpWireguard: `${base}/warp/${token}?core=wg#Vasl-WARP-WireGuard`,
+    warpAmnezia: `${base}/warp/${token}?core=amnezia#Vasl-WARP-AmneziaWG`,
     doh: 'https://edge.vasl.test/dns-query',
   };
 }
@@ -437,44 +438,93 @@ describe('Vasl Panel Frontend UI (@testing-library/preact + jsdom)', () => {
     expect(screen.getByText('Private Services')).toBeTruthy();
 
     // Shared URLs
-    expect(screen.getByText('https://edge.vasl.test/sub')).toBeTruthy();
-    expect(screen.getByText('https://edge.vasl.test/sub/normal')).toBeTruthy();
+    expect(screen.getByText('https://edge.vasl.test/sub/FUoJcYUgIzC2UzFu#Vasl-Auto')).toBeTruthy();
+    expect(
+      screen.getByText('https://edge.vasl.test/sub/normal/FUoJcYUgIzC2UzFu#Vasl-Normal'),
+    ).toBeTruthy();
 
     // All 7 PattNG URLs and badges (4 standard PattNG + 3 PattNG Psiphon)
     expect(screen.getByText('PATTNG XRAY')).toBeTruthy();
-    expect(screen.getByText('https://edge.vasl.test/sub/pattng/xray')).toBeTruthy();
+    expect(
+      screen.getByText('https://edge.vasl.test/sub/pattng/xray/FUoJcYUgIzC2UzFu#Vasl-Pattng-Xray'),
+    ).toBeTruthy();
     expect(screen.getByText('PATTNG ANTI-DPI')).toBeTruthy();
-    expect(screen.getByText('https://edge.vasl.test/sub/pattng/anti-dpi')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'https://edge.vasl.test/sub/pattng/anti-dpi/FUoJcYUgIzC2UzFu#Vasl-Pattng-Anti-DPI',
+      ),
+    ).toBeTruthy();
     expect(screen.getByText('PATTNG SNI-SPOOF')).toBeTruthy();
-    expect(screen.getByText('https://edge.vasl.test/sub/pattng/sni-spoof')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'https://edge.vasl.test/sub/pattng/sni-spoof/FUoJcYUgIzC2UzFu#Vasl-Pattng-SNI-Spoof',
+      ),
+    ).toBeTruthy();
     expect(screen.getByText('PATTNG WARP')).toBeTruthy();
-    expect(screen.getByText('https://edge.vasl.test/sub/pattng/warp')).toBeTruthy();
+    expect(
+      screen.getByText('https://edge.vasl.test/sub/pattng/warp/FUoJcYUgIzC2UzFu#Vasl-Pattng-WARP'),
+    ).toBeTruthy();
     expect(screen.getByText('PSIPHON XRAY')).toBeTruthy();
-    expect(screen.getByText('https://edge.vasl.test/sub/pattng/psiphon-xray')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'https://edge.vasl.test/sub/pattng/psiphon-xray/FUoJcYUgIzC2UzFu#Vasl-Pattng-Psiphon-Xray',
+      ),
+    ).toBeTruthy();
     expect(screen.getByText('PSIPHON ANTI-DPI')).toBeTruthy();
-    expect(screen.getByText('https://edge.vasl.test/sub/pattng/psiphon-anti-dpi')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'https://edge.vasl.test/sub/pattng/psiphon-anti-dpi/FUoJcYUgIzC2UzFu#Vasl-Pattng-Psiphon-Anti-DPI',
+      ),
+    ).toBeTruthy();
     expect(screen.getByText('PSIPHON SNI-SPOOF')).toBeTruthy();
-    expect(screen.getByText('https://edge.vasl.test/sub/pattng/psiphon-sni-spoof')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'https://edge.vasl.test/sub/pattng/psiphon-sni-spoof/FUoJcYUgIzC2UzFu#Vasl-Pattng-Psiphon-SNI-Spoof',
+      ),
+    ).toBeTruthy();
 
     // All 4 standard v2rayNG URLs and badges
     expect(screen.getByText('XRAY')).toBeTruthy();
-    expect(screen.getByText('https://edge.vasl.test/sub/xray')).toBeTruthy();
+    expect(
+      screen.getByText('https://edge.vasl.test/sub/xray/FUoJcYUgIzC2UzFu#Vasl-Xray'),
+    ).toBeTruthy();
     expect(screen.getByText('ANTI-DPI')).toBeTruthy();
-    expect(screen.getByText('https://edge.vasl.test/sub/anti-dpi')).toBeTruthy();
+    expect(
+      screen.getByText('https://edge.vasl.test/sub/anti-dpi/FUoJcYUgIzC2UzFu#Vasl-Anti-DPI'),
+    ).toBeTruthy();
     expect(screen.getByText('SNI-SPOOF')).toBeTruthy();
-    expect(screen.getByText('https://edge.vasl.test/sub/sni-spoof')).toBeTruthy();
+    expect(
+      screen.getByText('https://edge.vasl.test/sub/sni-spoof/FUoJcYUgIzC2UzFu#Vasl-SNI-Spoof'),
+    ).toBeTruthy();
     expect(screen.getByText('WARP XRAY')).toBeTruthy();
-    expect(screen.getByText('https://edge.vasl.test/sub/warp?core=xray')).toBeTruthy();
+    expect(
+      screen.getByText('https://edge.vasl.test/sub/warp/FUoJcYUgIzC2UzFu?core=xray#Vasl-WARP-Xray'),
+    ).toBeTruthy();
 
     // PattNG deep links point to v2rayng://install-config with encoded PattNG URL
     const pattngLinks = screen.getAllByRole('link', { name: 'PattNG' });
     expect(pattngLinks).toHaveLength(7);
     expect(pattngLinks[0].getAttribute('href')).toBe(
-      `v2rayng://install-config?url=${encodeURIComponent('https://edge.vasl.test/sub/pattng/xray')}`,
+      `v2rayng://install-config?url=${encodeURIComponent('https://edge.vasl.test/sub/pattng/xray/FUoJcYUgIzC2UzFu#Vasl-Pattng-Xray')}`,
     );
     expect(pattngLinks[4].getAttribute('href')).toBe(
-      `v2rayng://install-config?url=${encodeURIComponent('https://edge.vasl.test/sub/pattng/psiphon-xray')}`,
+      `v2rayng://install-config?url=${encodeURIComponent('https://edge.vasl.test/sub/pattng/psiphon-xray/FUoJcYUgIzC2UzFu#Vasl-Pattng-Psiphon-Xray')}`,
     );
+
+    // Ensure Hiddify deep link does not append a duplicate '#' fragment
+    const hiddifyLinks = screen.getAllByRole('link', { name: 'Hiddify' });
+    expect(hiddifyLinks[0].getAttribute('href')).toBe(
+      'hiddify://import/https://edge.vasl.test/sub/FUoJcYUgIzC2UzFu#Vasl-Auto',
+    );
+    expect(hiddifyLinks[0].getAttribute('href')!.split('#')).toHaveLength(2);
+
+    // Regenerate 16-char subToken updates draft input
+    const regenBtn = screen.getByRole('button', { name: 'Regenerate' });
+    fireEvent.click(regenBtn);
+    await waitFor(() => {
+      const tokenInput = screen.getByDisplayValue(/^[A-Za-z0-9]{16}$/) as HTMLInputElement;
+      expect(tokenInput.value).not.toBe('VaslDefaultSub16');
+    });
   });
 
   it('navigates from Dashboard Telegram card to Tools and manages masked Telegram Bot & Webhook controls', async () => {

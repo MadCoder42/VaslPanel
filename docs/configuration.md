@@ -62,6 +62,7 @@ Schema version: `1` (`SETTINGS_SCHEMA_VERSION`).
 | `version` | `number` | `1` | Settings schema version. |
 | `panelPath` | `string` | `PANEL_PATH` or `"panel"` | 2–64 chars (`a-z`, `A-Z`, `0-9`, `-`, `_`). |
 | `subPath` | `string` | `SUB_PATH` or `"sub"` | 2–64 chars (`a-z`, `A-Z`, `0-9`, `-`, `_`). Must not equal `panelPath`. |
+| `subToken` | `string` | Random 16-char alphanumeric | Mandatory 16-char (`[A-Za-z0-9]{16}`) secret appended to every subscription URL (`/<subPath>/.../<subToken>#<Prefix>-<Name>`). Strictly verified fail-closed (`404` on missing/mismatch). |
 
 ### 4.2 Core Proxy Protocols
 

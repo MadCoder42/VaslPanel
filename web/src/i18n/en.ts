@@ -366,6 +366,10 @@ export const en = {
   subUpdateInterval: 'Update Interval (Hours)',
   subSubPath: 'Subscription Secret Path',
   subSubPathHint: '2–64 alphanumeric/dash/underscore chars. Keep secret to protect your subscriptions.',
+  subTokenLabel: 'Subscription Token (16-Char Secret)',
+  subTokenHint:
+    'Appended to every subscription URL (/<token>#Name) and strictly verified by the server. Regenerate and Save to revoke old links immediately.',
+  subTokenRegenerate: 'Regenerate',
   subPanelPath: 'Admin Panel Secret Path',
   subPanelPathHint: 'URL path for accessing this panel (must differ from Subscription Path).',
   subPathChangeWarn: 'Note: Changing the Panel Path updates the admin URL after saving.',

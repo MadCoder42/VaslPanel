@@ -417,6 +417,24 @@ describe('Validators & WebCrypto Auth', () => {
         ),
       ).not.toContain('AAH_SecretTokenValue1234567890');
     });
+
+    it('validates 16-character alphanumeric subToken and preserves default when merging legacy settings', () => {
+      const base = createDefaultSettings();
+      expect(base.subToken).toMatch(/^[A-Za-z0-9]{16}$/);
+      expect(validateSettings(base)).toEqual({});
+
+      const random = createDefaultSettings(undefined, { randomCredentials: true });
+      expect(random.subToken).toMatch(/^[A-Za-z0-9]{16}$/);
+
+      const legacyMerged = mergeSettings(base, { profileTitle: 'Legacy' } as Partial<PanelSettings>);
+      expect(legacyMerged.subToken).toBe(base.subToken);
+
+      const badShort = { ...base, subToken: 'short123' };
+      expect(validateSettings(badShort).subToken).toBeDefined();
+
+      const badChars = { ...base, subToken: 'FUoJcYUgIzC2UzF!' };
+      expect(validateSettings(badChars).subToken).toBeDefined();
+    });
   });
 
   describe('WebCrypto PBKDF2 & HMAC session tokens', () => {

@@ -36,6 +36,7 @@ export function generateRandomToken(length = 16): string {
 
 export const DEFAULT_STATELESS_UUID = 'd342d11e-d424-4583-b36e-524ab1f0afa4';
 export const DEFAULT_STATELESS_TROJAN_PASSWORD = 'vasl-default-trojan-pass';
+export const DEFAULT_STATELESS_SUB_TOKEN = 'VaslDefaultSub16';
 
 export function createDefaultSettings(
   env?: Partial<Env>,
@@ -53,6 +54,7 @@ export function createDefaultSettings(
     version: SETTINGS_SCHEMA_VERSION,
     panelPath: (env?.PANEL_PATH || 'panel').replace(/^\/+|\/+$/g, ''),
     subPath: (env?.SUB_PATH || 'sub').replace(/^\/+|\/+$/g, ''),
+    subToken: useRandom ? generateRandomToken(16) : DEFAULT_STATELESS_SUB_TOKEN,
     vlessEnabled: true,
     trojanEnabled: true,
     uuid: env?.UUID?.trim() || (useRandom ? generateRandomUuid() : DEFAULT_STATELESS_UUID),
@@ -184,6 +186,8 @@ export function mergeSettings(
   return {
     ...base,
     ...patch,
+    subToken:
+      typeof patch.subToken === 'string' ? patch.subToken.trim() : base.subToken,
     antiDpiTls: {
       ...base.antiDpiTls,
       ...(patch.antiDpiTls ?? {}),

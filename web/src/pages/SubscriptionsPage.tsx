@@ -1,3 +1,4 @@
+import { generateRandomToken } from '@shared/defaults';
 import type { PanelSettings, SubscriptionUrls } from '@shared/types';
 import {
   Copy,
@@ -8,6 +9,7 @@ import {
   Link2,
   Lock,
   QrCode,
+  RefreshCw,
   Settings2,
   Shield,
   Smartphone,
@@ -54,6 +56,15 @@ export function SubscriptionsPage({
   };
 
   const titleEncoded = encodeURIComponent(settings.profileTitle || 'Vasl Panel');
+  const hiddifyImportHref = (url: string, fallbackSuffix = '') =>
+    url.includes('#')
+      ? `hiddify://import/${url}`
+      : `hiddify://import/${url}#${titleEncoded}${fallbackSuffix}`;
+  const clashImportHref = (url: string, fallbackSuffix = '') => {
+    const hashIdx = url.indexOf('#');
+    const name = hashIdx !== -1 ? url.slice(hashIdx + 1) : `${titleEncoded}${fallbackSuffix}`;
+    return `clash://install-config?url=${encodeURIComponent(url)}&name=${name}`;
+  };
 
   const universalItems: SubItemDef[] = subs
     ? [
@@ -66,7 +77,7 @@ export function SubscriptionsPage({
           badgeColor: 'bg-brand-600 text-white',
           deepLinkApp: {
             label: 'Hiddify',
-            href: `hiddify://import/${subs.auto}#${titleEncoded}`,
+            href: hiddifyImportHref(subs.auto),
           },
           allowQrDeepLinks: true,
         },
@@ -250,7 +261,7 @@ export function SubscriptionsPage({
           badgeColor: 'bg-emerald-600 text-white',
           deepLinkApp: {
             label: 'Hiddify',
-            href: `hiddify://import/${subs.singbox}#${titleEncoded}`,
+            href: hiddifyImportHref(subs.singbox),
           },
           allowQrDeepLinks: true,
         },
@@ -263,7 +274,7 @@ export function SubscriptionsPage({
           badgeColor: 'bg-emerald-600 text-white',
           deepLinkApp: {
             label: 'Hiddify',
-            href: `hiddify://import/${subs.warpSingbox}#${titleEncoded}-WARP`,
+            href: hiddifyImportHref(subs.warpSingbox, '-WARP'),
           },
           allowQrDeepLinks: true,
         },
@@ -281,7 +292,7 @@ export function SubscriptionsPage({
           badgeColor: 'bg-amber-600 text-white',
           deepLinkApp: {
             label: 'Clash',
-            href: `clash://install-config?url=${encodeURIComponent(subs.clash)}&name=${titleEncoded}`,
+            href: clashImportHref(subs.clash),
           },
           allowQrDeepLinks: true,
         },
@@ -294,7 +305,7 @@ export function SubscriptionsPage({
           badgeColor: 'bg-amber-600 text-white',
           deepLinkApp: {
             label: 'Clash',
-            href: `clash://install-config?url=${encodeURIComponent(subs.warpClash)}&name=${titleEncoded}-WARP`,
+            href: clashImportHref(subs.warpClash, '-WARP'),
           },
           allowQrDeepLinks: true,
         },
@@ -455,6 +466,27 @@ export function SubscriptionsPage({
             mono
             ltr
           />
+          <div class="md:col-span-2">
+            <TextInput
+              label={t('subTokenLabel')}
+              value={settings.subToken}
+              onChange={(subToken) => onChange({ subToken })}
+              hint={t('subTokenHint')}
+              error={errors.subToken}
+              mono
+              ltr
+              rightSlot={
+                <button
+                  type="button"
+                  onClick={() => onChange({ subToken: generateRandomToken(16) })}
+                  class="inline-flex items-center gap-1 rounded-lg bg-brand-600 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-brand-500"
+                >
+                  <RefreshCw class="h-3 w-3" />
+                  <span>{t('subTokenRegenerate')}</span>
+                </button>
+              }
+            />
+          </div>
         </div>
       </Card>
 

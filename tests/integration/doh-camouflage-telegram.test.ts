@@ -380,15 +380,28 @@ describe('Private DoH, Camouflage Fallback, Panel Serving & Telegram Webhook', (
       expect(subRes.status).toBe(200);
       expect(fetchSpy).toHaveBeenCalledTimes(2);
       const subPayload = JSON.parse(String(fetchSpy.mock.calls[1][1]?.body)) as { text: string };
-      expect(subPayload.text).toContain('https://edge.vasl.test/sub');
-      expect(subPayload.text).toContain('https://edge.vasl.test/sub/anti-dpi');
-      expect(subPayload.text).toContain('https://edge.vasl.test/sub/sni-spoof');
-      expect(subPayload.text).toContain('https://edge.vasl.test/sub/pattng/xray');
-      expect(subPayload.text).toContain('https://edge.vasl.test/sub/pattng/anti-dpi');
-      expect(subPayload.text).toContain('https://edge.vasl.test/sub/pattng/sni-spoof');
-      expect(subPayload.text).toContain('https://edge.vasl.test/sub/pattng/psiphon-xray');
-      expect(subPayload.text).toContain('https://edge.vasl.test/sub/pattng/psiphon-anti-dpi');
-      expect(subPayload.text).toContain('https://edge.vasl.test/sub/pattng/psiphon-sni-spoof');
+      const t = settings.subToken;
+      expect(subPayload.text).toContain(`https://edge.vasl.test/sub/${t}#Vasl-Auto`);
+      expect(subPayload.text).toContain(`https://edge.vasl.test/sub/anti-dpi/${t}#Vasl-Anti-DPI`);
+      expect(subPayload.text).toContain(`https://edge.vasl.test/sub/sni-spoof/${t}#Vasl-SNI-Spoof`);
+      expect(subPayload.text).toContain(
+        `https://edge.vasl.test/sub/pattng/xray/${t}#Vasl-Pattng-Xray`,
+      );
+      expect(subPayload.text).toContain(
+        `https://edge.vasl.test/sub/pattng/anti-dpi/${t}#Vasl-Pattng-Anti-DPI`,
+      );
+      expect(subPayload.text).toContain(
+        `https://edge.vasl.test/sub/pattng/sni-spoof/${t}#Vasl-Pattng-SNI-Spoof`,
+      );
+      expect(subPayload.text).toContain(
+        `https://edge.vasl.test/sub/pattng/psiphon-xray/${t}#Vasl-Pattng-Psiphon-Xray`,
+      );
+      expect(subPayload.text).toContain(
+        `https://edge.vasl.test/sub/pattng/psiphon-anti-dpi/${t}#Vasl-Pattng-Psiphon-Anti-DPI`,
+      );
+      expect(subPayload.text).toContain(
+        `https://edge.vasl.test/sub/pattng/psiphon-sni-spoof/${t}#Vasl-Pattng-Psiphon-SNI-Spoof`,
+      );
       expect(subPayload.text).not.toContain('/sub/fragment');
       expect(subPayload.text).toContain('https://edge.vasl.test/dns-query');
 
@@ -410,8 +423,12 @@ describe('Private DoH, Camouflage Fallback, Panel Serving & Telegram Webhook', (
       expect(warpRes.status).toBe(200);
       expect(fetchSpy).toHaveBeenCalledTimes(3);
       const warpPayload = JSON.parse(String(fetchSpy.mock.calls[2][1]?.body)) as { text: string };
-      expect(warpPayload.text).toContain('https://edge.vasl.test/sub/warp?core=xray');
-      expect(warpPayload.text).toContain('https://edge.vasl.test/sub/pattng/warp');
+      expect(warpPayload.text).toContain(
+        `https://edge.vasl.test/sub/warp/${t}?core=xray#Vasl-WARP-Xray`,
+      );
+      expect(warpPayload.text).toContain(
+        `https://edge.vasl.test/sub/pattng/warp/${t}#Vasl-Pattng-WARP`,
+      );
     });
 
     it('manages isolated KV Telegram config, masks secrets, excludes from settings/export, and handles webhook register/info/rotate/test/delete', async () => {

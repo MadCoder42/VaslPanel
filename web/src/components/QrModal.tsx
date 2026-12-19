@@ -41,6 +41,10 @@ export function QrModal({
 
   const encodedUrl = encodeURIComponent(url);
   const encodedTitle = encodeURIComponent(profileName);
+  const hashIdx = url.indexOf('#');
+  const hiddifyHref =
+    hashIdx !== -1 ? `hiddify://import/${url}` : `hiddify://import/${url}#${encodedTitle}`;
+  const clashName = hashIdx !== -1 ? url.slice(hashIdx + 1) : encodedTitle;
 
   const deepLinks = [
     {
@@ -49,11 +53,11 @@ export function QrModal({
     },
     {
       label: 'Hiddify',
-      href: `hiddify://import/${url}#${encodedTitle}`,
+      href: hiddifyHref,
     },
     {
       label: 'Clash / Mihomo',
-      href: `clash://install-config?url=${encodedUrl}&name=${encodedTitle}`,
+      href: `clash://install-config?url=${encodedUrl}&name=${clashName}`,
     },
     {
       label: 'Streisand',

@@ -177,6 +177,7 @@ export interface PanelSettings {
   // Security & secret routes
   panelPath: string;
   subPath: string;
+  subToken: string;
   // Core proxy protocols
   vlessEnabled: boolean;
   trojanEnabled: boolean;

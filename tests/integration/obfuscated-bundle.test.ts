@@ -124,9 +124,18 @@ describe('Obfuscated Production Bundles (Worker & Pages)', () => {
       mode: DIAL_MODE_PRESETS[2].value,
     };
     await env.PANEL_KV!.put(KV_KEYS.SETTINGS, JSON.stringify(antiDpiSettings));
+    const t = antiDpiSettings.subToken;
+
+    // Missing token returns fail-closed 404
+    const noTokenRes = await mod.default.fetch(
+      new Request('https://bundle.vasl.test/sub/anti-dpi'),
+      env,
+      mockCtx,
+    );
+    expect(noTokenRes.status).toBe(404);
 
     const antiDpiRes = await mod.default.fetch(
-      new Request('https://bundle.vasl.test/sub/anti-dpi'),
+      new Request(`https://bundle.vasl.test/sub/anti-dpi/${t}`),
       env,
       mockCtx,
     );
@@ -141,7 +150,7 @@ describe('Obfuscated Production Bundles (Worker & Pages)', () => {
     expect(proxyOut.streamSettings.sockopt.dialMode).toBeUndefined();
 
     const sniSpoofRes = await mod.default.fetch(
-      new Request('https://bundle.vasl.test/sub/sni-spoof'),
+      new Request(`https://bundle.vasl.test/sub/sni-spoof/${t}`),
       env,
       mockCtx,
     );
@@ -155,7 +164,7 @@ describe('Obfuscated Production Bundles (Worker & Pages)', () => {
     expect(spoofProxyOut.streamSettings.tlsSettings.cipherSuites).toBeUndefined();
 
     const legacyFragRes = await mod.default.fetch(
-      new Request('https://bundle.vasl.test/sub/fragment'),
+      new Request(`https://bundle.vasl.test/sub/fragment/${t}`),
       env,
       mockCtx,
     );
@@ -163,7 +172,7 @@ describe('Obfuscated Production Bundles (Worker & Pages)', () => {
 
     // Runtime check for obfuscated PattNG Anti-DPI & SNI-Spoof subscription routing
     const pattngAntiDpiRes = await mod.default.fetch(
-      new Request('https://bundle.vasl.test/sub/pattng/anti-dpi'),
+      new Request(`https://bundle.vasl.test/sub/pattng/anti-dpi/${t}`),
       env,
       mockCtx,
     );
@@ -187,7 +196,7 @@ describe('Obfuscated Production Bundles (Worker & Pages)', () => {
     expect(pattngAntiDpiProxy.streamSettings.sockopt.dialMode).toBeUndefined();
 
     const pattngSniSpoofRes = await mod.default.fetch(
-      new Request('https://bundle.vasl.test/sub/pattng/sni-spoof'),
+      new Request(`https://bundle.vasl.test/sub/pattng/sni-spoof/${t}`),
       env,
       mockCtx,
     );
@@ -210,7 +219,7 @@ describe('Obfuscated Production Bundles (Worker & Pages)', () => {
 
     // Runtime check for obfuscated PattNG Psiphon subscription routing
     const pattngPsiphonXrayRes = await mod.default.fetch(
-      new Request('https://bundle.vasl.test/sub/pattng/psiphon-xray'),
+      new Request(`https://bundle.vasl.test/sub/pattng/psiphon-xray/${t}`),
       env,
       mockCtx,
     );
@@ -231,7 +240,7 @@ describe('Obfuscated Production Bundles (Worker & Pages)', () => {
     });
 
     const pattngPsiphonAntiDpiRes = await mod.default.fetch(
-      new Request('https://bundle.vasl.test/sub/pattng/psiphon-anti-dpi'),
+      new Request(`https://bundle.vasl.test/sub/pattng/psiphon-anti-dpi/${t}`),
       env,
       mockCtx,
     );
@@ -253,7 +262,7 @@ describe('Obfuscated Production Bundles (Worker & Pages)', () => {
     );
 
     const pattngPsiphonSniSpoofRes = await mod.default.fetch(
-      new Request('https://bundle.vasl.test/sub/pattng/psiphon-sni-spoof'),
+      new Request(`https://bundle.vasl.test/sub/pattng/psiphon-sni-spoof/${t}`),
       env,
       mockCtx,
     );
