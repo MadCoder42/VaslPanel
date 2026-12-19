@@ -29,12 +29,34 @@ interface XrayAntiDpiRuntime {
   dialMode?: string;
 }
 
-const PATTNG_DNS_HOSTS: Record<string, string[]> = {
+const DOH_BOOTSTRAP_HOSTS: Record<string, string[]> = {
   'dns.google': ['8.8.8.8', '8.8.4.4'],
   'cloudflare-dns.com': ['1.1.1.1', '1.0.0.1'],
   '1dot1dot1dot1.cloudflare-dns.com': ['1.1.1.1', '1.0.0.1'],
   'dns.quad9.net': ['9.9.9.9', '149.112.112.112'],
 };
+
+function extractDnsServerHost(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const withoutScheme = trimmed.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '');
+  const authority = withoutScheme.split(/[/?#]/)[0]?.trim() || '';
+  if (!authority) return null;
+  if (authority.startsWith('[')) {
+    const closeIdx = authority.indexOf(']');
+    return closeIdx > 1 ? authority.slice(1, closeIdx) : null;
+  }
+  const firstColon = authority.indexOf(':');
+  const lastColon = authority.lastIndexOf(':');
+  if (firstColon !== -1 && firstColon !== lastColon) {
+    return authority;
+  }
+  return firstColon !== -1 ? authority.slice(0, firstColon) : authority;
+}
+
+function isIpLiteral(host: string): boolean {
+  return /^(?:\d{1,3}\.){3}\d{1,3}$/.test(host) || host.includes(':');
+}
 
 const PATTNG_POLICY = {
   levels: {
@@ -168,7 +190,7 @@ function buildXrayDns(
     return {
       dns: {
         tag: 'dns-module',
-        hosts: PATTNG_DNS_HOSTS,
+        hosts: DOH_BOOTSTRAP_HOSTS,
         servers,
         queryStrategy: 'UseIP',
         disableFallbackIfMatch: true,
@@ -179,6 +201,8 @@ function buildXrayDns(
 
   return {
     dns: {
+      tag: 'dns-module',
+      hosts: DOH_BOOTSTRAP_HOSTS,
       servers,
       queryStrategy: 'UseIP',
     },
@@ -205,7 +229,7 @@ function buildXrayInbounds(
         sniffing: {
           enabled: true,
           destOverride,
-          routeOnly: true,
+          routeOnly: false,
         },
       },
     ];
@@ -221,7 +245,7 @@ function buildXrayInbounds(
       sniffing: {
         enabled: true,
         destOverride,
-        routeOnly: true,
+        routeOnly: false,
       },
     },
     {
@@ -232,7 +256,7 @@ function buildXrayInbounds(
       sniffing: {
         enabled: true,
         destOverride,
-        routeOnly: true,
+        routeOnly: false,
       },
     },
   ];
@@ -246,6 +270,8 @@ function buildXrayRoutingRules(
 ): unknown[] {
   const rules: unknown[] = [];
   const r = settings.routing;
+
+  const sanctionDomains = getEffectiveSanctionDomains(settings);
 
   if (profile === 'pattng') {
     rules.push({
@@ -270,6 +296,36 @@ function buildXrayRoutingRules(
       type: 'field',
       protocol: ['bittorrent'],
       outboundTag: 'direct',
+    });
+  } else {
+    rules.push({
+      type: 'field',
+      inboundTag: ['tun', 'socks-in'],
+      port: '53',
+      outboundTag: 'dns-out',
+    });
+    if (
+      settings.antiSanction.enabled &&
+      settings.antiSanction.mode === 'direct-dns' &&
+      sanctionDomains.length > 0 &&
+      settings.antiSanction.dns.trim()
+    ) {
+      const antiSanctionHost = extractDnsServerHost(settings.antiSanction.dns);
+      if (antiSanctionHost) {
+        rules.push({
+          type: 'field',
+          inboundTag: ['dns-module'],
+          ...(isIpLiteral(antiSanctionHost)
+            ? { ip: [antiSanctionHost] }
+            : { domain: [`full:${antiSanctionHost}`] }),
+          outboundTag: 'direct',
+        });
+      }
+    }
+    rules.push({
+      type: 'field',
+      inboundTag: ['dns-module'],
+      ...proxyTarget,
     });
   }
 
@@ -303,7 +359,6 @@ function buildXrayRoutingRules(
     rules.push({ type: 'field', ip: r.customProxyIPs, ...proxyTarget });
   }
 
-  const sanctionDomains = getEffectiveSanctionDomains(settings);
   if (sanctionDomains.length > 0) {
     rules.push({
       type: 'field',
@@ -315,6 +370,18 @@ function buildXrayRoutingRules(
   }
 
   // Only include tags present in standard v2fly geosite.dat so clients never fail routing init
+  if (r.blockAds) {
+    rules.push({
+      type: 'field',
+      domain: [
+        'domain:googlevideo.com',
+        'domain:youtubei.googleapis.com',
+        'domain:jnn-pa.googleapis.com',
+        'domain:ytimg.com',
+      ],
+      ...proxyTarget,
+    });
+  }
   const blockGeosites: string[] = [];
   if (r.blockAds) blockGeosites.push('geosite:category-ads-all');
   if (r.blockPorn) blockGeosites.push('geosite:category-porn');
@@ -713,7 +780,10 @@ function buildAuxiliaryOutbounds(
     {
       tag: 'block',
       protocol: 'blackhole',
-      settings: { response: { type: 'http' } },
+    },
+    {
+      tag: 'dns-out',
+      protocol: 'dns',
     },
   );
 
@@ -1034,7 +1104,8 @@ export function generateXrayWarpConfigs(
   } else {
     outbounds.push(
       { tag: 'direct', protocol: 'freedom', settings: { domainStrategy: 'UseIP' } },
-      { tag: 'block', protocol: 'blackhole', settings: { response: { type: 'http' } } },
+      { tag: 'block', protocol: 'blackhole' },
+      { tag: 'dns-out', protocol: 'dns' },
     );
   }
 

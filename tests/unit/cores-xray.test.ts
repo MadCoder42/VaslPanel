@@ -610,7 +610,7 @@ describe('Xray JSON core generators', () => {
         settings: { auth: 'noauth', udp: true },
         sniffing: {
           enabled: true,
-          routeOnly: true,
+          routeOnly: false,
         },
       });
       expect(cfg.inbounds[0].sniffing.destOverride).toContain('fakedns');
@@ -888,7 +888,8 @@ describe('Xray JSON core generators', () => {
       outboundTag: 'direct',
     });
 
-    // 6) Verify profile: 'standard' remains unchanged (vnext/servers, allowInsecure, legacy freedom)
+    // 6) Verify profile: 'standard' retains vnext/servers, allowInsecure, legacy freedom,
+    //    while gaining dns-out, dns-module, routeOnly: false, clean blackhole, and YouTube exemption
     const stdConfigs = generateXrayConfigs(settings, 'edge.example.com', {
       profile: 'standard',
     }) as Record<string, any>[];
@@ -896,19 +897,43 @@ describe('Xray JSON core generators', () => {
     expect(stdCfg.remarks).not.toContain('PattNG');
     expect(stdCfg.inbounds).toHaveLength(2);
     expect(stdCfg.inbounds.map((i: any) => i.tag)).toEqual(['socks-in', 'http-in']);
-    expect(stdCfg.dns.tag).toBeUndefined();
+    expect(stdCfg.inbounds[0].sniffing.routeOnly).toBe(false);
+    expect(stdCfg.inbounds[1].sniffing.routeOnly).toBe(false);
+    expect(stdCfg.dns.tag).toBe('dns-module');
+    expect(stdCfg.dns.hosts).toMatchObject({
+      'dns.google': ['8.8.8.8', '8.8.4.4'],
+      'cloudflare-dns.com': ['1.1.1.1', '1.0.0.1'],
+    });
     expect(stdCfg.dns.disableFallbackIfMatch).toBeUndefined();
     expect(stdCfg.fakedns).toEqual([{ ipPool: '198.18.0.0/15', poolSize: 65535 }]);
-    expect(stdCfg.outbounds.some((o: any) => o.tag === 'dns-out')).toBe(false);
+    expect(stdCfg.outbounds).toContainEqual({ tag: 'block', protocol: 'blackhole' });
+    expect(stdCfg.outbounds).toContainEqual({ tag: 'dns-out', protocol: 'dns' });
     const stdProxy = stdCfg.outbounds.find((o: any) => o.tag === 'proxy');
     expect(stdProxy.settings.vnext).toBeDefined();
     expect(stdProxy.streamSettings.tlsSettings.allowInsecure).toBe(true);
+    expect(stdCfg.routing.rules[0]).toEqual({
+      type: 'field',
+      inboundTag: ['tun', 'socks-in'],
+      port: '53',
+      outboundTag: 'dns-out',
+    });
+    expect(stdCfg.routing.rules[1]).toEqual({
+      type: 'field',
+      inboundTag: ['dns-module'],
+      domain: ['full:free.shecan.ir'],
+      outboundTag: 'direct',
+    });
+    expect(stdCfg.routing.rules[2]).toEqual({
+      type: 'field',
+      inboundTag: ['dns-module'],
+      outboundTag: 'proxy',
+    });
     expect(
       stdCfg.routing.rules.some((r: any) => Array.isArray(r.protocol) && r.protocol.includes('bittorrent')),
     ).toBe(false);
     expect(
       stdCfg.routing.rules.some(
-        (r: any) => Array.isArray(r.inboundTag) && r.inboundTag.includes('dns-module'),
+        (r: any) => Array.isArray(r.inboundTag) && r.inboundTag.includes('domestic-dns'),
       ),
     ).toBe(false);
     expect(
@@ -918,5 +943,65 @@ describe('Xray JSON core generators', () => {
           (r.domain.includes('geosite:category-ir') || r.domain.includes('geosite:private')),
       ),
     ).toBe(false);
+
+    // 7) Verify IP-literal Anti-Sanction DNS rule uses `ip` instead of `domain` on standard profile
+    const ipSanctionSettings = createDefaultSettings();
+    ipSanctionSettings.cleanIPs = ['104.16.132.229'];
+    ipSanctionSettings.tlsPorts = [443];
+    ipSanctionSettings.antiSanction = {
+      enabled: true,
+      mode: 'direct-dns',
+      dns: 'tls://178.22.122.100:853',
+      useBuiltInDomains: true,
+      customDomains: [],
+    };
+    const ipSanctionCfg = (
+      generateXrayConfigs(ipSanctionSettings, 'edge.example.com', {
+        profile: 'standard',
+      }) as Record<string, any>[]
+    )[0];
+    expect(ipSanctionCfg.routing.rules[1]).toEqual({
+      type: 'field',
+      inboundTag: ['dns-module'],
+      ip: ['178.22.122.100'],
+      outboundTag: 'direct',
+    });
+
+    // 8) Verify YouTube video playback domains are exempted BEFORE geosite:category-ads-all
+    //    when blockAds: true, and omitted when blockAds: false
+    for (const profile of ['standard', 'pattng'] as const) {
+      const ytSettings = createDefaultSettings();
+      ytSettings.cleanIPs = ['104.16.132.229'];
+      ytSettings.tlsPorts = [443];
+      ytSettings.routing.blockAds = true;
+      const ytCfg = (
+        generateXrayConfigs(ytSettings, 'edge.example.com', { profile }) as Record<string, any>[]
+      )[0];
+      const ytRules: any[] = ytCfg.routing.rules;
+      const ytExemptIdx = ytRules.findIndex(
+        (r) =>
+          Array.isArray(r.domain) &&
+          r.domain.includes('domain:googlevideo.com') &&
+          r.domain.includes('domain:youtubei.googleapis.com') &&
+          r.domain.includes('domain:jnn-pa.googleapis.com') &&
+          r.domain.includes('domain:ytimg.com') &&
+          r.outboundTag === 'proxy',
+      );
+      const adsBlockIdx = ytRules.findIndex(
+        (r) => Array.isArray(r.domain) && r.domain.includes('geosite:category-ads-all'),
+      );
+      expect(ytExemptIdx).toBeGreaterThan(-1);
+      expect(adsBlockIdx).toBeGreaterThan(ytExemptIdx);
+
+      ytSettings.routing.blockAds = false;
+      const noAdsCfg = (
+        generateXrayConfigs(ytSettings, 'edge.example.com', { profile }) as Record<string, any>[]
+      )[0];
+      expect(
+        noAdsCfg.routing.rules.some(
+          (r: any) => Array.isArray(r.domain) && r.domain.includes('domain:googlevideo.com'),
+        ),
+      ).toBe(false);
+    }
   });
 });
