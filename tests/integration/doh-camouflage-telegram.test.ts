@@ -4,7 +4,7 @@ import { KV_KEYS } from '../../src/shared/constants';
 import { createDefaultSettings } from '../../src/shared/defaults';
 import type { Env, PanelSettings } from '../../src/shared/types';
 import worker from '../../src/worker';
-import { MockAssetsFetcher, MockKVNamespace } from '../fixtures/mock-kv';
+import { MockAssetsFetcher, MockKVNamespace, createMockWarpAccount } from '../fixtures/mock-kv';
 
 const mockCtx = {
   waitUntil: vi.fn(),
@@ -281,8 +281,29 @@ describe('Private DoH, Camouflage Fallback, Panel Serving & Telegram Webhook', (
       expect(subPayload.text).toContain('https://edge.vasl.test/sub');
       expect(subPayload.text).toContain('https://edge.vasl.test/sub/anti-dpi');
       expect(subPayload.text).toContain('https://edge.vasl.test/sub/sni-spoof');
+      expect(subPayload.text).toContain('https://edge.vasl.test/sub/pattng/xray');
+      expect(subPayload.text).toContain('https://edge.vasl.test/sub/pattng/anti-dpi');
+      expect(subPayload.text).toContain('https://edge.vasl.test/sub/pattng/sni-spoof');
       expect(subPayload.text).not.toContain('/sub/fragment');
       expect(subPayload.text).toContain('https://edge.vasl.test/dns-query');
+
+      // Authorized /warp with WARP account configured
+      settings.warp.primaryAccount = createMockWarpAccount();
+      await kv.put(KV_KEYS.SETTINGS, JSON.stringify(settings));
+      const warpRes = await worker.fetch(
+        new Request('https://edge.vasl.test/api/telegram/webhook', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ message: { chat: { id: 987654321 }, text: '/warp' } }),
+        }),
+        tgEnv,
+        mockCtx,
+      );
+      expect(warpRes.status).toBe(200);
+      expect(fetchSpy).toHaveBeenCalledTimes(3);
+      const warpPayload = JSON.parse(String(fetchSpy.mock.calls[2][1]?.body)) as { text: string };
+      expect(warpPayload.text).toContain('https://edge.vasl.test/sub/warp?core=xray');
+      expect(warpPayload.text).toContain('https://edge.vasl.test/sub/pattng/warp');
     });
   });
 });

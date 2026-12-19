@@ -4,9 +4,13 @@ import {
   Download,
   ExternalLink,
   Globe,
+  Layers,
   Link2,
+  Lock,
   QrCode,
   Settings2,
+  Shield,
+  Smartphone,
   Sparkles,
 } from 'lucide-preact';
 import { Card, NumberInput, TextInput } from '../components/FormControls';
@@ -51,7 +55,7 @@ export function SubscriptionsPage({
 
   const titleEncoded = encodeURIComponent(settings.profileTitle || 'Vasl Panel');
 
-  const coreItems: SubItemDef[] = subs
+  const universalItems: SubItemDef[] = subs
     ? [
         {
           key: 'auto',
@@ -79,6 +83,68 @@ export function SubscriptionsPage({
           },
           allowQrDeepLinks: true,
         },
+      ]
+    : [];
+
+  const pattngItems: SubItemDef[] = subs
+    ? [
+        {
+          key: 'pattngXray',
+          title: t('subPattngXrayName'),
+          desc: t('subPattngXrayDesc'),
+          url: subs.pattngXray,
+          badge: 'PATTNG XRAY',
+          badgeColor: 'bg-indigo-600 text-white',
+          deepLinkApp: {
+            label: 'PattNG',
+            href: `v2rayng://install-config?url=${encodeURIComponent(subs.pattngXray)}`,
+          },
+          allowQrDeepLinks: true,
+        },
+        {
+          key: 'pattngAntiDpi',
+          title: t('subPattngAntiDpiName'),
+          desc: t('subPattngAntiDpiDesc'),
+          url: subs.pattngAntiDpi,
+          badge: 'PATTNG ANTI-DPI',
+          badgeColor: 'bg-purple-600 text-white',
+          deepLinkApp: {
+            label: 'PattNG',
+            href: `v2rayng://install-config?url=${encodeURIComponent(subs.pattngAntiDpi)}`,
+          },
+          allowQrDeepLinks: true,
+        },
+        {
+          key: 'pattngSniSpoof',
+          title: t('subPattngSniSpoofName'),
+          desc: t('subPattngSniSpoofDesc'),
+          url: subs.pattngSniSpoof,
+          badge: 'PATTNG SNI-SPOOF',
+          badgeColor: 'bg-sky-600 text-white',
+          deepLinkApp: {
+            label: 'PattNG',
+            href: `v2rayng://install-config?url=${encodeURIComponent(subs.pattngSniSpoof)}`,
+          },
+          allowQrDeepLinks: true,
+        },
+        {
+          key: 'pattngWarp',
+          title: t('subPattngWarpName'),
+          desc: t('subPattngWarpDesc'),
+          url: subs.pattngWarp,
+          badge: 'PATTNG WARP',
+          badgeColor: 'bg-rose-600 text-white',
+          deepLinkApp: {
+            label: 'PattNG',
+            href: `v2rayng://install-config?url=${encodeURIComponent(subs.pattngWarp)}`,
+          },
+          allowQrDeepLinks: true,
+        },
+      ]
+    : [];
+
+  const v2rayItems: SubItemDef[] = subs
+    ? [
         {
           key: 'xray',
           title: t('subXrayName'),
@@ -119,6 +185,24 @@ export function SubscriptionsPage({
           allowQrDeepLinks: true,
         },
         {
+          key: 'warpXray',
+          title: t('subWarpXrayName'),
+          desc: t('subWarpXrayDesc'),
+          url: subs.warpXray,
+          badge: 'WARP XRAY',
+          badgeColor: 'bg-indigo-600 text-white',
+          deepLinkApp: {
+            label: 'v2rayNG',
+            href: `v2rayng://install-config?url=${encodeURIComponent(subs.warpXray)}`,
+          },
+          allowQrDeepLinks: true,
+        },
+      ]
+    : [];
+
+  const singboxItems: SubItemDef[] = subs
+    ? [
+        {
           key: 'singbox',
           title: t('subSingboxName'),
           desc: t('subSingboxDesc'),
@@ -132,33 +216,6 @@ export function SubscriptionsPage({
           allowQrDeepLinks: true,
         },
         {
-          key: 'clash',
-          title: t('subClashName'),
-          desc: t('subClashDesc'),
-          url: subs.clash,
-          badge: 'CLASH',
-          badgeColor: 'bg-amber-600 text-white',
-          deepLinkApp: {
-            label: 'Clash',
-            href: `clash://install-config?url=${encodeURIComponent(subs.clash)}&name=${titleEncoded}`,
-          },
-          allowQrDeepLinks: true,
-        },
-      ]
-    : [];
-
-  const warpItems: SubItemDef[] = subs
-    ? [
-        {
-          key: 'warpXray',
-          title: t('subWarpXrayName'),
-          desc: t('subWarpXrayDesc'),
-          url: subs.warpXray,
-          badge: 'WARP XRAY',
-          badgeColor: 'bg-indigo-600 text-white',
-          allowQrDeepLinks: true,
-        },
-        {
           key: 'warpSingbox',
           title: t('subWarpSingboxName'),
           desc: t('subWarpSingboxDesc'),
@@ -168,6 +225,24 @@ export function SubscriptionsPage({
           deepLinkApp: {
             label: 'Hiddify',
             href: `hiddify://import/${subs.warpSingbox}#${titleEncoded}-WARP`,
+          },
+          allowQrDeepLinks: true,
+        },
+      ]
+    : [];
+
+  const clashItems: SubItemDef[] = subs
+    ? [
+        {
+          key: 'clash',
+          title: t('subClashName'),
+          desc: t('subClashDesc'),
+          url: subs.clash,
+          badge: 'CLASH',
+          badgeColor: 'bg-amber-600 text-white',
+          deepLinkApp: {
+            label: 'Clash',
+            href: `clash://install-config?url=${encodeURIComponent(subs.clash)}&name=${titleEncoded}`,
           },
           allowQrDeepLinks: true,
         },
@@ -184,6 +259,11 @@ export function SubscriptionsPage({
           },
           allowQrDeepLinks: true,
         },
+      ]
+    : [];
+
+  const wireguardItems: SubItemDef[] = subs
+    ? [
         {
           key: 'warpWireguard',
           title: t('subWarpWgName'),
@@ -339,19 +419,77 @@ export function SubscriptionsPage({
         </div>
       </Card>
 
-      {/* Core Proxy Subscriptions */}
-      <Card title={t('subCoreGroup')} icon={<Link2 class="h-5 w-5" />}>
-        <div class="grid grid-cols-1 gap-3.5 md:grid-cols-2 sm:gap-4">{coreItems.map(renderItem)}</div>
+      {/* 1. Universal / Shared Clients */}
+      <Card
+        title={t('subUniversalGroup')}
+        description={t('subUniversalGroupDesc')}
+        icon={<Link2 class="h-5 w-5" />}
+      >
+        <div class="grid grid-cols-1 gap-3.5 md:grid-cols-2 sm:gap-4">
+          {universalItems.map(renderItem)}
+        </div>
       </Card>
 
-      {/* WARP Subscriptions */}
-      <Card title={t('subWarpGroup')} icon={<Sparkles class="h-5 w-5" />}>
-        <div class="grid grid-cols-1 gap-3.5 md:grid-cols-2 sm:gap-4">{warpItems.map(renderItem)}</div>
+      {/* 2. PattNG / PattN */}
+      <Card
+        title={t('subPattngGroup')}
+        description={t('subPattngGroupDesc')}
+        icon={<Shield class="h-5 w-5" />}
+      >
+        <div class="grid grid-cols-1 gap-3.5 md:grid-cols-2 sm:gap-4">
+          {pattngItems.map(renderItem)}
+        </div>
       </Card>
 
-      {/* Private Services */}
+      {/* 3. v2rayNG / v2rayN / Streisand */}
+      <Card
+        title={t('subV2rayGroup')}
+        description={t('subV2rayGroupDesc')}
+        icon={<Smartphone class="h-5 w-5" />}
+      >
+        <div class="grid grid-cols-1 gap-3.5 md:grid-cols-2 sm:gap-4">
+          {v2rayItems.map(renderItem)}
+        </div>
+      </Card>
+
+      {/* 4. Hiddify / Sing-box / Nekobox */}
+      <Card
+        title={t('subSingboxGroup')}
+        description={t('subSingboxGroupDesc')}
+        icon={<Layers class="h-5 w-5" />}
+      >
+        <div class="grid grid-cols-1 gap-3.5 md:grid-cols-2 sm:gap-4">
+          {singboxItems.map(renderItem)}
+        </div>
+      </Card>
+
+      {/* 5. Clash Meta / Mihomo / FlClash */}
+      <Card
+        title={t('subClashGroup')}
+        description={t('subClashGroupDesc')}
+        icon={<Sparkles class="h-5 w-5" />}
+      >
+        <div class="grid grid-cols-1 gap-3.5 md:grid-cols-2 sm:gap-4">
+          {clashItems.map(renderItem)}
+        </div>
+      </Card>
+
+      {/* 6. WireGuard / AmneziaWG */}
+      <Card
+        title={t('subWireguardGroup')}
+        description={t('subWireguardGroupDesc')}
+        icon={<Lock class="h-5 w-5" />}
+      >
+        <div class="grid grid-cols-1 gap-3.5 md:grid-cols-2 sm:gap-4">
+          {wireguardItems.map(renderItem)}
+        </div>
+      </Card>
+
+      {/* 7. Private Services */}
       <Card title={t('subServiceGroup')} icon={<Globe class="h-5 w-5" />}>
-        <div class="grid grid-cols-1 gap-3.5 md:grid-cols-2 sm:gap-4">{serviceItems.map(renderItem)}</div>
+        <div class="grid grid-cols-1 gap-3.5 md:grid-cols-2 sm:gap-4">
+          {serviceItems.map(renderItem)}
+        </div>
       </Card>
     </div>
   );

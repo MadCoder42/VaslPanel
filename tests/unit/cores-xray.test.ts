@@ -565,4 +565,358 @@ describe('Xray JSON core generators', () => {
       ),
     ).toBe(true);
   });
+
+  it('generates PattNG Xray routing profile for xray, antiDpi, sniSpoof, and warp while keeping standard unchanged', () => {
+    const settings = createDefaultSettings();
+    settings.cleanIPs = ['104.16.132.229'];
+    settings.tlsPorts = [443];
+    settings.dns.fakeDns = true;
+    settings.routing.bypassLan = true;
+    settings.routing.bypassIran = true;
+    settings.routing.bypassChina = true;
+    settings.routing.bypassRussia = true;
+    settings.routing.customBypassDomains = ['local.corp'];
+    settings.antiSanction = {
+      enabled: true,
+      mode: 'direct-dns',
+      dns: 'https://free.shecan.ir/dns-query',
+      useBuiltInDomains: true,
+      customDomains: ['docker.io'],
+    };
+    settings.fragment.enabled = true;
+    settings.allowInsecure = true;
+    settings.antiDpiTls = {
+      fingerprint: 'unsafe',
+      cipherSuitesEnabled: true,
+      cipherSuites: CIPHER_SUITES_PRESETS[0].value,
+    };
+    settings.finalMask = {
+      enabled: true,
+      rawJson: FINAL_MASK_PRESETS[0].value,
+    };
+    settings.dialMode = {
+      enabled: true,
+      mode: DIAL_MODE_PRESETS[3].value,
+    };
+
+    const assertPattngBase = (cfg: Record<string, any>, expectedTarget: Record<string, string>) => {
+      // Single socks inbound, no tun or http-in
+      expect(cfg.inbounds).toHaveLength(1);
+      expect(cfg.inbounds[0]).toMatchObject({
+        tag: 'socks',
+        port: 10808,
+        listen: '127.0.0.1',
+        protocol: 'socks',
+        settings: { auth: 'noauth', udp: true },
+        sniffing: {
+          enabled: true,
+          routeOnly: true,
+        },
+      });
+      expect(cfg.inbounds[0].sniffing.destOverride).toContain('fakedns');
+      expect(cfg.inbounds.some((i: any) => i.protocol === 'tun' || i.tag === 'tun')).toBe(false);
+
+      // DNS module with disableFallbackIfMatch, bootstrap hosts, and NO top-level fakedns
+      expect(cfg.fakedns).toBeUndefined();
+      expect(cfg.policy).toEqual({
+        levels: {
+          '0': { uplinkOnly: 0, downlinkOnly: 0 },
+          '12': { connIdle: 12, uplinkOnly: 0, downlinkOnly: 0 },
+        },
+      });
+      expect(cfg.dns.tag).toBe('dns-module');
+      expect(cfg.dns.queryStrategy).toBe('UseIP');
+      expect(cfg.dns.disableFallbackIfMatch).toBe(true);
+      expect(cfg.dns.hosts).toMatchObject({
+        'dns.google': ['8.8.8.8', '8.8.4.4'],
+        'cloudflare-dns.com': ['1.1.1.1', '1.0.0.1'],
+      });
+      expect(cfg.dns.servers[0]).toBe('fakedns');
+      // Catch-all remoteDns MUST come last (after domestic-dns) for disableFallbackIfMatch
+      expect(cfg.dns.servers[cfg.dns.servers.length - 1]).toBe(settings.dns.remoteDns);
+
+      // domestic-dns tags on anti-sanction and bypass servers
+      const domesticServers = cfg.dns.servers.filter(
+        (s: any) => typeof s === 'object' && s.tag === 'domestic-dns',
+      );
+      expect(domesticServers.length).toBe(2);
+      for (const s of domesticServers) {
+        expect(s.skipFallback).toBe(true);
+        expect(s.finalQuery).toBe(true);
+      }
+      expect(domesticServers[1].domains).toContain('geosite:private');
+      expect(domesticServers[1].domains).toContain('domain:ir');
+      expect(domesticServers[1].domains).toContain('geosite:category-ir');
+      expect(domesticServers[1].domains).toContain('geosite:cn');
+      expect(domesticServers[1].domains).toContain('geosite:category-ru');
+      expect(domesticServers[1].domains).toContain('local.corp');
+
+      // Auxiliary outbounds: clean freedom/blackhole + dns-out, no legacy fragment/noise freedom
+      expect(cfg.outbounds).toContainEqual({ tag: 'direct', protocol: 'freedom' });
+      expect(cfg.outbounds).toContainEqual({ tag: 'block', protocol: 'blackhole' });
+      expect(cfg.outbounds).toContainEqual({
+        tag: 'dns-out',
+        protocol: 'dns',
+        settings: { userLevel: 12 },
+      });
+      expect(cfg.outbounds.some((o: any) => o.tag === 'fragment' || o.tag === 'noise')).toBe(false);
+
+      // Proxy outbounds use Xray-core v26 flat settings (no vnext/servers), wsSettings.host, and omit allowInsecure
+      const proxyOutbounds = cfg.outbounds.filter(
+        (o: any) => o.protocol === 'vless' || o.protocol === 'trojan',
+      );
+      for (const out of proxyOutbounds) {
+        expect(out.settings.vnext).toBeUndefined();
+        expect(out.settings.servers).toBeUndefined();
+        expect(out.settings.address).toBeDefined();
+        expect(out.settings.port).toBeDefined();
+        if (out.protocol === 'vless') {
+          expect(out.settings.id).toBe(settings.uuid);
+          expect(out.settings.encryption).toBe('none');
+        } else {
+          expect(out.settings.password).toBe(settings.trojanPassword);
+        }
+        expect(out.streamSettings.wsSettings.host).toBeDefined();
+        expect(out.streamSettings.wsSettings.headers?.Host).toBeUndefined();
+        if (out.streamSettings.tlsSettings) {
+          expect('allowInsecure' in out.streamSettings.tlsSettings).toBe(false);
+        }
+      }
+
+      // Exact prepended routing rule order
+      expect(cfg.routing.domainStrategy).toBe('IPIfNonMatch');
+      expect(cfg.routing.rules[0]).toEqual({
+        type: 'field',
+        inboundTag: ['tun', 'socks'],
+        port: '53',
+        outboundTag: 'dns-out',
+      });
+      expect(cfg.routing.rules[1]).toEqual({
+        type: 'field',
+        inboundTag: ['domestic-dns'],
+        outboundTag: 'direct',
+      });
+      expect(cfg.routing.rules[2]).toEqual({
+        type: 'field',
+        inboundTag: ['dns-module'],
+        ...expectedTarget,
+      });
+      expect(cfg.routing.rules[3]).toEqual({
+        type: 'field',
+        protocol: ['bittorrent'],
+        outboundTag: 'direct',
+      });
+
+      // Direct geo rules include geosite:private, geosite:category-ir, and geosite:category-ru
+      const directDomainRule = cfg.routing.rules.find(
+        (r: any) =>
+          Array.isArray(r.domain) &&
+          r.domain.includes('domain:ir') &&
+          r.outboundTag === 'direct',
+      );
+      expect(directDomainRule.domain).toContain('geosite:private');
+      expect(directDomainRule.domain).toContain('geosite:category-ir');
+      expect(directDomainRule.domain).toContain('geosite:cn');
+      expect(directDomainRule.domain).toContain('geosite:category-ru');
+
+      // Final catch-all
+      expect(cfg.routing.rules[cfg.routing.rules.length - 1]).toEqual({
+        type: 'field',
+        network: 'tcp,udp',
+        ...expectedTarget,
+      });
+    };
+
+    // 1) PattNG Xray
+    const pattngXray = generateXrayConfigs(settings, 'edge.example.com', {
+      antiDpi: false,
+      profile: 'pattng',
+    }) as Record<string, any>[];
+    expect(pattngXray[0].remarks).toContain('(PattNG)');
+    expect(pattngXray[pattngXray.length - 1].remarks).toContain('Best Ping (PattNG)');
+    assertPattngBase(pattngXray[0], { outboundTag: 'proxy' });
+    assertPattngBase(pattngXray[pattngXray.length - 1], { balancerTag: 'best-ping' });
+
+    // 2) PattNG Anti-DPI
+    const pattngAntiDpi = generateXrayConfigs(settings, 'edge.example.com', {
+      antiDpi: true,
+      profile: 'pattng',
+    }) as Record<string, any>[];
+    expect(pattngAntiDpi[0].remarks).toContain('(PattNG Anti-DPI)');
+    expect(pattngAntiDpi[pattngAntiDpi.length - 1].remarks).toContain('Best Ping (PattNG Anti-DPI)');
+    assertPattngBase(pattngAntiDpi[0], { outboundTag: 'proxy' });
+    const antiDpiProxy = pattngAntiDpi[0].outbounds.find((o: any) => o.tag === 'proxy');
+    expect(antiDpiProxy.streamSettings.finalmask).toEqual(JSON.parse(FINAL_MASK_PRESETS[0].value));
+    expect(antiDpiProxy.streamSettings.tlsSettings.fingerprint).toBe('unsafe');
+    expect(antiDpiProxy.streamSettings.tlsSettings.cipherSuites).toBe(CIPHER_SUITES_PRESETS[0].value);
+    expect(antiDpiProxy.streamSettings.sockopt.dialMode).toBeUndefined();
+    expect(pattngAntiDpi[0].outbounds.some((o: any) => o.tag === 'fragment')).toBe(false);
+
+    // 2b) PattNG Anti-DPI with finalMask disabled auto-converts Fragment to finalmask.tcp
+    const fragOnlySettings = createDefaultSettings();
+    fragOnlySettings.cleanIPs = ['104.16.132.229'];
+    fragOnlySettings.tlsPorts = [443];
+    fragOnlySettings.fragment = {
+      enabled: true,
+      packets: 'tlshello',
+      length: '50-100',
+      interval: '10-20',
+    };
+    fragOnlySettings.finalMask.enabled = false;
+    const pattngAutoFrag = generateXrayConfigs(fragOnlySettings, 'edge.example.com', {
+      antiDpi: true,
+      profile: 'pattng',
+    }) as Record<string, any>[];
+    expect(pattngAutoFrag[0].outbounds.some((o: any) => o.tag === 'fragment')).toBe(false);
+    const autoFragProxy = pattngAutoFrag[0].outbounds.find((o: any) => o.tag === 'proxy');
+    expect(autoFragProxy.streamSettings.sockopt.dialerProxy).toBeUndefined();
+    expect(autoFragProxy.streamSettings.finalmask).toEqual({
+      tcp: [
+        {
+          type: 'fragment',
+          settings: {
+            packets: 'tlshello',
+            length: '50-100',
+            delay: '10-20',
+          },
+        },
+      ],
+    });
+
+    // 2c) PattNG Chain Proxy uses flat settings (no vnext/servers) and wsSettings.host
+    const chainSettings = createDefaultSettings();
+    chainSettings.cleanIPs = ['104.16.132.229'];
+    chainSettings.tlsPorts = [443];
+    chainSettings.chainProxyUri =
+      'vless://aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee@exit.example.net:443?type=ws&host=ws.exit.net&path=%2Fws&security=tls&sni=ws.exit.net&fp=chrome#ExitNode';
+    const pattngChain = generateXrayConfigs(chainSettings, 'edge.example.com', {
+      profile: 'pattng',
+    }) as Record<string, any>[];
+    const pattngChainOut = pattngChain[0].outbounds.find((o: any) => o.tag === 'chain');
+    expect(pattngChainOut.settings).toEqual({
+      address: 'exit.example.net',
+      port: 443,
+      id: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
+      encryption: 'none',
+    });
+    expect(pattngChainOut.settings.vnext).toBeUndefined();
+    expect(pattngChainOut.streamSettings.wsSettings).toEqual({
+      path: '/ws',
+      host: 'ws.exit.net',
+    });
+
+    // 3) PattNG SNI-Spoof
+    const pattngSniSpoof = generateXrayConfigs(settings, 'edge.example.com', {
+      sniSpoof: true,
+      profile: 'pattng',
+    }) as Record<string, any>[];
+    expect(pattngSniSpoof[0].remarks).toContain('(PattNG SNI-Spoof)');
+    expect(pattngSniSpoof[pattngSniSpoof.length - 1].remarks).toContain('Best Ping (PattNG SNI-Spoof)');
+    assertPattngBase(pattngSniSpoof[0], { outboundTag: 'proxy' });
+    const spoofProxy = pattngSniSpoof[0].outbounds.find((o: any) => o.tag === 'proxy');
+    expect(spoofProxy.streamSettings.sockopt.dialMode).toBe(DIAL_MODE_PRESETS[3].value);
+    expect(spoofProxy.streamSettings.finalmask).toBeUndefined();
+    expect(spoofProxy.streamSettings.tlsSettings.cipherSuites).toBeUndefined();
+
+    // 4) PattNG WARP (with WoW + noise -> finalmask.udp + remoteDNS)
+    settings.warp.primaryAccount = createMockWarpAccount();
+    settings.warp.secondaryAccount = createMockWarpAccount({ id: 'sec', ipv4: '172.16.0.9' });
+    settings.warp.wowEnabled = true;
+    settings.noise.enabled = true;
+    const pattngWarp = generateXrayWarpConfigs(settings, 'pattng') as Record<string, any>;
+    expect(pattngWarp.remarks).toContain('WARP WoW (PattNG)');
+    assertPattngBase(pattngWarp, { outboundTag: 'warp-wow' });
+    expect(pattngWarp.outbounds.some((o: any) => o.tag === 'noise')).toBe(false);
+    const pattngWarpPrimary = pattngWarp.outbounds.find((o: any) => o.tag === 'warp-primary-1');
+    expect(pattngWarpPrimary.settings.remoteDNS).toEqual(['1.1.1.1', '8.8.8.8']);
+    expect(pattngWarpPrimary.streamSettings.network).toBeUndefined();
+    expect(pattngWarpPrimary.streamSettings.sockopt?.dialerProxy).toBeUndefined();
+    expect(pattngWarpPrimary.streamSettings.finalmask).toEqual({
+      udp: [
+        {
+          type: 'noise',
+          settings: {
+            reset: 0,
+            noise: [{ rand: settings.noise.packet, delay: settings.noise.delay }],
+          },
+        },
+      ],
+    });
+    const pattngWarpWow = pattngWarp.outbounds.find((o: any) => o.tag === 'warp-wow');
+    expect(pattngWarpWow.settings.remoteDNS).toEqual(['1.1.1.1', '8.8.8.8']);
+    expect(pattngWarpWow.streamSettings.sockopt.dialerProxy).toBe('warp-primary-1');
+    settings.noise.enabled = false;
+
+    // 5) Conditional domestic-dns omitted when all bypass and anti-sanction direct-dns disabled
+    const bareSettings = createDefaultSettings();
+    bareSettings.cleanIPs = ['104.16.132.229'];
+    bareSettings.tlsPorts = [443];
+    bareSettings.dns.fakeDns = false;
+    bareSettings.routing.bypassLan = false;
+    bareSettings.routing.bypassIran = false;
+    bareSettings.routing.bypassChina = false;
+    bareSettings.routing.bypassRussia = false;
+    bareSettings.routing.customBypassDomains = [];
+    bareSettings.antiSanction.enabled = false;
+    const barePattng = generateXrayConfigs(bareSettings, 'edge.example.com', {
+      profile: 'pattng',
+    }) as Record<string, any>[];
+    const bareCfg = barePattng[0];
+    expect(
+      bareCfg.dns.servers.some((s: any) => typeof s === 'object' && s.tag === 'domestic-dns'),
+    ).toBe(false);
+    expect(bareCfg.dns.servers).toContain(bareSettings.dns.localDns);
+    expect(
+      bareCfg.routing.rules.some(
+        (r: any) => Array.isArray(r.inboundTag) && r.inboundTag.includes('domestic-dns'),
+      ),
+    ).toBe(false);
+    expect(bareCfg.routing.rules[0]).toEqual({
+      type: 'field',
+      inboundTag: ['tun', 'socks'],
+      port: '53',
+      outboundTag: 'dns-out',
+    });
+    expect(bareCfg.routing.rules[1]).toEqual({
+      type: 'field',
+      inboundTag: ['dns-module'],
+      outboundTag: 'proxy',
+    });
+    expect(bareCfg.routing.rules[2]).toEqual({
+      type: 'field',
+      protocol: ['bittorrent'],
+      outboundTag: 'direct',
+    });
+
+    // 6) Verify profile: 'standard' remains unchanged (vnext/servers, allowInsecure, legacy freedom)
+    const stdConfigs = generateXrayConfigs(settings, 'edge.example.com', {
+      profile: 'standard',
+    }) as Record<string, any>[];
+    const stdCfg = stdConfigs[0];
+    expect(stdCfg.remarks).not.toContain('PattNG');
+    expect(stdCfg.inbounds).toHaveLength(2);
+    expect(stdCfg.inbounds.map((i: any) => i.tag)).toEqual(['socks-in', 'http-in']);
+    expect(stdCfg.dns.tag).toBeUndefined();
+    expect(stdCfg.dns.disableFallbackIfMatch).toBeUndefined();
+    expect(stdCfg.fakedns).toEqual([{ ipPool: '198.18.0.0/15', poolSize: 65535 }]);
+    expect(stdCfg.outbounds.some((o: any) => o.tag === 'dns-out')).toBe(false);
+    const stdProxy = stdCfg.outbounds.find((o: any) => o.tag === 'proxy');
+    expect(stdProxy.settings.vnext).toBeDefined();
+    expect(stdProxy.streamSettings.tlsSettings.allowInsecure).toBe(true);
+    expect(
+      stdCfg.routing.rules.some((r: any) => Array.isArray(r.protocol) && r.protocol.includes('bittorrent')),
+    ).toBe(false);
+    expect(
+      stdCfg.routing.rules.some(
+        (r: any) => Array.isArray(r.inboundTag) && r.inboundTag.includes('dns-module'),
+      ),
+    ).toBe(false);
+    expect(
+      stdCfg.routing.rules.some(
+        (r: any) =>
+          Array.isArray(r.domain) &&
+          (r.domain.includes('geosite:category-ir') || r.domain.includes('geosite:private')),
+      ),
+    ).toBe(false);
+  });
 });

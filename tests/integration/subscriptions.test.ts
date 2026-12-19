@@ -255,4 +255,73 @@ describe('Subscription Router & User-Agent Auto-Detection Integration', () => {
     const missingWarpRes = await fetchSub('/my-secret-sub/warp?core=wg');
     expect(missingWarpRes.status).toBe(400);
   });
+
+  it('serves PattNG endpoints (/pattng/xray, /pattng/anti-dpi, /pattng/sni-spoof, /pattng/warp), 400 without WARP, and 404 for unknown pattng/* or /fragment', async () => {
+    const assertPattngShape = (cfg: Record<string, any>) => {
+      expect(cfg.inbounds).toHaveLength(1);
+      expect(cfg.inbounds[0].tag).toBe('socks');
+      expect(cfg.inbounds.some((i: any) => i.protocol === 'tun')).toBe(false);
+      expect(cfg.policy?.levels?.['12']).toBeDefined();
+      expect(cfg.dns.tag).toBe('dns-module');
+      expect(cfg.dns.disableFallbackIfMatch).toBe(true);
+      expect(cfg.fakedns).toBeUndefined();
+      expect(cfg.outbounds.some((o: any) => o.tag === 'dns-out')).toBe(true);
+      expect(cfg.outbounds.some((o: any) => o.tag === 'fragment' || o.tag === 'noise')).toBe(false);
+      for (const out of cfg.outbounds) {
+        if (out.protocol === 'vless' || out.protocol === 'trojan') {
+          expect(out.settings.vnext).toBeUndefined();
+          expect(out.settings.servers).toBeUndefined();
+          expect(out.settings.address).toBeDefined();
+          expect(out.settings.port).toBeDefined();
+          if (out.streamSettings?.tlsSettings) {
+            expect('allowInsecure' in out.streamSettings.tlsSettings).toBe(false);
+          }
+        }
+      }
+    };
+
+    const pattngXrayRes = await fetchSub('/my-secret-sub/pattng/xray');
+    expect(pattngXrayRes.status).toBe(200);
+    assertStandardSubscriptionHeaders(pattngXrayRes, 'config.json');
+    const pattngXrayJson = (await pattngXrayRes.json()) as Record<string, any>[];
+    expect(Array.isArray(pattngXrayJson)).toBe(true);
+    expect(pattngXrayJson.length).toBeGreaterThan(1);
+    expect(pattngXrayJson[0].remarks).toContain('(PattNG)');
+    assertPattngShape(pattngXrayJson[0]);
+
+    const pattngAntiDpiRes = await fetchSub('/my-secret-sub/pattng/anti-dpi');
+    expect(pattngAntiDpiRes.status).toBe(200);
+    assertStandardSubscriptionHeaders(pattngAntiDpiRes, 'config.json');
+    const pattngAntiDpiJson = (await pattngAntiDpiRes.json()) as Record<string, any>[];
+    expect(Array.isArray(pattngAntiDpiJson)).toBe(true);
+    expect(pattngAntiDpiJson[0].remarks).toContain('(PattNG Anti-DPI)');
+    assertPattngShape(pattngAntiDpiJson[0]);
+
+    const pattngSniSpoofRes = await fetchSub('/my-secret-sub/pattng/sni-spoof');
+    expect(pattngSniSpoofRes.status).toBe(200);
+    assertStandardSubscriptionHeaders(pattngSniSpoofRes, 'config.json');
+    const pattngSniSpoofJson = (await pattngSniSpoofRes.json()) as Record<string, any>[];
+    expect(Array.isArray(pattngSniSpoofJson)).toBe(true);
+    expect(pattngSniSpoofJson[0].remarks).toContain('(PattNG SNI-Spoof)');
+    assertPattngShape(pattngSniSpoofJson[0]);
+
+    const pattngWarpRes = await fetchSub('/my-secret-sub/pattng/warp');
+    expect(pattngWarpRes.status).toBe(200);
+    assertStandardSubscriptionHeaders(pattngWarpRes, 'config.json');
+    const pattngWarpJson = (await pattngWarpRes.json()) as Record<string, any>;
+    expect(pattngWarpJson.remarks).toContain('(PattNG)');
+    assertPattngShape(pattngWarpJson);
+
+    const unknownPattngRes = await fetchSub('/my-secret-sub/pattng/unknown');
+    expect(unknownPattngRes.status).toBe(404);
+
+    const fragmentRes = await fetchSub('/my-secret-sub/fragment');
+    expect(fragmentRes.status).toBe(404);
+
+    // Missing WARP primary account returns 400 on /pattng/warp
+    settings.warp.primaryAccount = null;
+    await kv.put(KV_KEYS.SETTINGS, JSON.stringify(settings));
+    const missingPattngWarpRes = await fetchSub('/my-secret-sub/pattng/warp');
+    expect(missingPattngWarpRes.status).toBe(400);
+  });
 });

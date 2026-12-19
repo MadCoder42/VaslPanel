@@ -37,6 +37,7 @@ const FORBIDDEN_PLAINTEXT_SIGNATURES = [
   'ciphersuites',
   'dialmode',
   'tlshello',
+  'pattng',
   'antidpi',
   'anti-dpi',
   'snispoof',
@@ -153,6 +154,53 @@ describe('Obfuscated Production Bundles (Worker & Pages)', () => {
       mockCtx,
     );
     expect(legacyFragRes.status).toBe(404);
+
+    // Runtime check for obfuscated PattNG Anti-DPI & SNI-Spoof subscription routing
+    const pattngAntiDpiRes = await mod.default.fetch(
+      new Request('https://bundle.vasl.test/sub/pattng/anti-dpi'),
+      env,
+      mockCtx,
+    );
+    expect(pattngAntiDpiRes.status).toBe(200);
+    const pattngAntiDpiJson = (await pattngAntiDpiRes.json()) as Record<string, any>[];
+    expect(pattngAntiDpiJson[0].remarks).toContain('(PattNG Anti-DPI)');
+    expect(pattngAntiDpiJson[0].inbounds[0].tag).toBe('socks');
+    expect(pattngAntiDpiJson[0].inbounds.some((i: any) => i.tag === 'tun')).toBe(false);
+    expect(pattngAntiDpiJson[0].dns.tag).toBe('dns-module');
+    expect(pattngAntiDpiJson[0].dns.disableFallbackIfMatch).toBe(true);
+    expect(pattngAntiDpiJson[0].outbounds.some((o: any) => o.tag === 'dns-out')).toBe(true);
+    expect(pattngAntiDpiJson[0].outbounds.some((o: any) => o.tag === 'fragment')).toBe(false);
+    const pattngAntiDpiProxy = pattngAntiDpiJson[0].outbounds.find((o: any) => o.tag === 'proxy');
+    expect(pattngAntiDpiProxy.settings.vnext).toBeUndefined();
+    expect(pattngAntiDpiProxy.settings.address).toBeDefined();
+    expect('allowInsecure' in pattngAntiDpiProxy.streamSettings.tlsSettings).toBe(false);
+    expect(pattngAntiDpiProxy.streamSettings.wsSettings.host).toBeDefined();
+    expect(pattngAntiDpiProxy.streamSettings.finalmask).toEqual(JSON.parse(FINAL_MASK_PRESETS[0].value));
+    expect(pattngAntiDpiProxy.streamSettings.tlsSettings.fingerprint).toBe('unsafe');
+    expect(pattngAntiDpiProxy.streamSettings.tlsSettings.cipherSuites).toBe(CIPHER_SUITES_PRESETS[0].value);
+    expect(pattngAntiDpiProxy.streamSettings.sockopt.dialMode).toBeUndefined();
+
+    const pattngSniSpoofRes = await mod.default.fetch(
+      new Request('https://bundle.vasl.test/sub/pattng/sni-spoof'),
+      env,
+      mockCtx,
+    );
+    expect(pattngSniSpoofRes.status).toBe(200);
+    const pattngSniSpoofJson = (await pattngSniSpoofRes.json()) as Record<string, any>[];
+    expect(pattngSniSpoofJson[0].remarks).toContain('(PattNG SNI-Spoof)');
+    expect(pattngSniSpoofJson[0].inbounds[0].tag).toBe('socks');
+    expect(pattngSniSpoofJson[0].inbounds.some((i: any) => i.tag === 'tun')).toBe(false);
+    expect(pattngSniSpoofJson[0].dns.tag).toBe('dns-module');
+    expect(pattngSniSpoofJson[0].dns.disableFallbackIfMatch).toBe(true);
+    expect(pattngSniSpoofJson[0].outbounds.some((o: any) => o.tag === 'dns-out')).toBe(true);
+    const pattngSpoofProxy = pattngSniSpoofJson[0].outbounds.find((o: any) => o.tag === 'proxy');
+    expect(pattngSpoofProxy.settings.vnext).toBeUndefined();
+    expect(pattngSpoofProxy.settings.address).toBeDefined();
+    expect('allowInsecure' in pattngSpoofProxy.streamSettings.tlsSettings).toBe(false);
+    expect(pattngSpoofProxy.streamSettings.wsSettings.host).toBeDefined();
+    expect(pattngSpoofProxy.streamSettings.sockopt.dialMode).toBe(DIAL_MODE_PRESETS[2].value);
+    expect(pattngSpoofProxy.streamSettings.finalmask).toBeUndefined();
+    expect(pattngSpoofProxy.streamSettings.tlsSettings.cipherSuites).toBeUndefined();
   });
 
   it('verifies dist/pages/_worker.js exists, meets size budgets, preserves ESM & cloudflare:sockets, and runs cleanly', async () => {

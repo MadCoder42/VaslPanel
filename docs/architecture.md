@@ -23,7 +23,7 @@ flowchart TD
     Route -- "/dns-query" --> DoH["Private DoH Relay (RFC 8484 -> dns.dohUpstream)"]
     Route -- "/api/*" --> ApiRouter["REST API & Auth / Rate Limiter / Telegram Webhook"]
     ApiRouter --> KV[("PANEL_KV (vasl:settings, vasl:auth, vasl:rl:*)")]
-    Route -- "/<subPath>/*" --> SubEngine["Subscription Generator (UA Auto-Detect / Xray / Sing-box / Clash / Anti-DPI / SNI-Spoof / WARP)"]
+    Route -- "/<subPath>/*" --> SubEngine["Subscription Generator (UA Auto-Detect / Xray / PattNG / Sing-box / Clash / Anti-DPI / SNI-Spoof / WARP)"]
     Route -- "/<panelPath>*" --> UI["Bilingual Preact SPA (Inline on Worker / ASSETS on Pages)"]
     Route -- "All Other Paths" --> Camo["Camouflage Layer (Built-in Template or Reverse Proxy)"]
 ```
@@ -69,7 +69,7 @@ sequenceDiagram
 | `socks5` | Tunnels TCP through an external SOCKS5 server (`socks5Proxy`) | Dedicated residential/VPS exit IP at the Worker level. |
 | `http` | Tunnels TCP via HTTP `CONNECT` (`httpProxy`) | Environments where only an HTTP proxy upstream is available. |
 
-In addition to Worker-side outbounds, Vasl Panel supports **Client-Side Chain Proxy** (`chainProxyUri` supporting `vless://`, `trojan://`, `ss://`, `socks://`, `socks5://`, `http://`, and `https://`) embedded directly into generated Xray, Sing-box, and Clash configurations.
+In addition to Worker-side outbounds, Vasl Panel supports **Client-Side Chain Proxy** (`chainProxyUri` supporting `vless://`, `trojan://`, `ss://`, `socks://`, `socks5://`, `http://`, and `https://`) embedded directly into generated Xray (legacy `vnext`/`servers` for standard clients, Xray-core v26 flat `settings` for `/pattng/*`), Sing-box, and Clash configurations. The `/pattng/*` Xray profile additionally emits `finalmask.tcp` fragment / `finalmask.udp` WARP noise, omits `tlsSettings.allowInsecure`, and uses clean `direct`/`block`/`dns-out` outbounds with `policy.levels["12"]`.
 
 ---
 

@@ -6,11 +6,26 @@ Vasl Panel generates ready-to-import subscriptions and WARP/AmneziaWG profiles f
 
 ---
 
+## Subscriptions Hub Layout (7 Client Groups)
+
+The **Subscriptions** tab organizes all links into 7 client-oriented cards:
+
+1. **Universal / Shared Clients** — `auto` (Smart Auto-Detect) and `normal` (Standard Base64 URIs).
+2. **PattNG / PattN** — Dedicated PattNG-profile endpoints: `pattngXray` (`/<subPath>/pattng/xray`), `pattngAntiDpi` (`/<subPath>/pattng/anti-dpi`), `pattngSniSpoof` (`/<subPath>/pattng/sni-spoof`), and `pattngWarp` (`/<subPath>/pattng/warp`).
+3. **v2rayNG / v2rayN / Streisand** — Standard Xray endpoints: `xray`, `antiDpi`, `sniSpoof`, and `warpXray`.
+4. **Hiddify / Sing-box / Nekobox** — `singbox` and `warpSingbox`.
+5. **Clash Meta / Mihomo / FlClash** — `clash` and `warpClash`.
+6. **WireGuard / AmneziaWG** — `warpWireguard` (`vasl-warp.conf`) and `warpAmnezia` (`vasl-amneziawg.conf`).
+7. **Private Services** — Built-in RFC 8484 Private DoH (`doh`).
+
+---
+
 ## Quick Format Reference
 
 | Client App | Platform | Recommended Subscription URL | Notes |
 | --- | --- | --- | --- |
-| **v2rayNG** | Android | `auto`, `normal`, `antiDpi`, `sniSpoof`, or `warpXray` | Supports Xray Anti-DPI (`fragment`, `finalmask`, `noise`, `mux`), `unsafe` fingerprint, `cipherSuites`, and dedicated `SNI-Spoof` `dialMode`. |
+| **PattNG / PattN** | Android | `pattngXray`, `pattngAntiDpi`, `pattngSniSpoof`, or `pattngWarp` | Use the explicit `/pattng/*` links (PattNG's default User-Agent still sends `v2rayNG/...`, so Auto-Detect does not pick the PattNG profile). Injects `tun` automatically with device MTU, `dns-out`, `dns-module`, `disableFallbackIfMatch: true`, no top-level `fakedns`, and `geosite:category-ir` / `geosite:private`. |
+| **v2rayNG** | Android | `auto`, `normal`, `xray`, `antiDpi`, `sniSpoof`, or `warpXray` | Supports Xray Anti-DPI (`fragment`, `finalmask`, `noise`, `mux`), `unsafe` fingerprint, `cipherSuites`, and dedicated `SNI-Spoof` `dialMode`. |
 | **v2rayN** | Windows / Linux / macOS | `auto`, `normal`, `xray`, `antiDpi`, or `warpXray` | Switch core to Xray-core or Sing-box inside v2rayN. |
 | **Hiddify** | Android / iOS / Windows / macOS / Linux | `auto`, `singbox`, or `warpSingbox` | Auto-detects Sing-box / Clash features via User-Agent. |
 | **Sing-box (SFA / SFI / SFM)** | Android / iOS / macOS | `singbox` or `warpSingbox` | Full JSON profile with DNS, routing rules, FakeDNS, and WARP. |
@@ -31,6 +46,17 @@ Vasl Panel generates ready-to-import subscriptions and WARP/AmneziaWG profiles f
 5. Select a node (or run **Real delay all configuration** to pick the fastest Clean IP) and tap the **Connect (V)** button.
 
 > **Tip for Anti-DPI / SNI-Spoof:** If normal TLS handshakes are throttled on your ISP, import the **`antiDpi`** (`/<subPath>/anti-dpi`) subscription URL (replacing legacy `/fragment`) or the dedicated **`sniSpoof`** (`/<subPath>/sni-spoof`) subscription URL. In Vasl Panel → **Anti-DPI**, you can configure legacy Fragment, **`dialMode` (`SNI-Spoof`)** (enabled by default as `Decoy222.auto.chatgpt.com`; presets: `oob.0`, `oob.0,0`, `ttl.10`, `Decoy222.auto.chatgpt.com` — applies only to `/sni-spoof`), Xray **`finalMask`** (`tlshello-0-len`, `tlshello`, `udp-noise`, `merge` — automatically suppresses legacy Fragment to avoid double-fragmentation), and **`unsafe`** fingerprint with **`cipherSuites`** (`semi-python`, `real-firefox`). Standard `/xray`, `/singbox`, `/clash`, and `/normal` endpoints remain unaffected. Make sure you are running v2rayNG v1.8.19+ (Xray-core 1.8.8+) or a compatible Xray client for advanced Anti-DPI and SNI-Spoof fields.
+
+### PattNG / PattN (Android)
+
+Because **PattNG**'s default `User-Agent` still sends `v2rayNG/...`, relying on the Auto-Detect link (`/<subPath>`) returns the standard Base64 list rather than the PattNG routing profile. Always import one of the explicit **`/pattng/*`** links from the **PattNG / PattN** group in the Subscriptions Hub:
+
+- **`/<subPath>/pattng/xray`** — Standard Xray nodes with the PattNG routing & DNS profile (`(PattNG)` remarks).
+- **`/<subPath>/pattng/anti-dpi`** — Anti-DPI settings (`finalmask`, `fragment`, `unsafe` fingerprint, `cipherSuites`, `noise`, `mux`) with the PattNG profile (`(PattNG Anti-DPI)` remarks).
+- **`/<subPath>/pattng/sni-spoof`** — Dedicated `sockopt.dialMode` (`SNI-Spoof`) with the PattNG profile (`(PattNG SNI-Spoof)` remarks).
+- **`/<subPath>/pattng/warp`** — WARP / WoW Xray profile tuned for PattNG (`(PattNG)` remarks).
+
+Compared to standard v2rayNG profiles, the PattNG profile targets **Xray-core v26.09** (`patterniha/AndroidLibXrayLite`): it emits flat outbound `settings` (`address`, `port`, `id`/`password`, without legacy `vnext`/`servers`), `wsSettings.host`, omits removed `tlsSettings.allowInsecure`, converts `Fragment` to `streamSettings.finalmask.tcp` (`type: "fragment"` with `delay`) and WARP `Noise` to `streamSettings.finalmask.udp` (`type: "noise"`) with `remoteDNS: ["1.1.1.1", "8.8.8.8"]` (no legacy `fragment`/`noise` freedom outbounds), uses clean `direct`/`block` outbounds with `policy.levels["12"]`, emits a single `socks` inbound without a hardcoded `tun` inbound (so PattNG injects `tun` with the device's real VPN MTU), adds the `dns-out` outbound (`userLevel: 12`), sets `dns.tag = "dns-module"` with bootstrap `hosts`, `domestic-dns` before `remoteDns`, and `disableFallbackIfMatch: true`, omits the top-level `fakedns` block (keeping `'fakedns'` inside `dns.servers` when FakeDNS is enabled), prepends routing rules for `tun`/`socks` port 53 → `dns-out`, conditional `domestic-dns` → `direct`, `dns-module` → proxy/balancer, and `bittorrent` → `direct`, and expands direct geo rules to include `geosite:category-ir` (with `domain:ir` + `geoip:ir`), `geosite:private` (with `geoip:private`), and `geosite:category-ru` (with `geoip:ru`).
 
 ---
 

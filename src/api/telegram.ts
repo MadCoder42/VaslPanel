@@ -107,6 +107,9 @@ export async function handleTelegramWebhook(
       `• Xray: <code>${urls.xray}</code>\n` +
       `• Anti-DPI: <code>${urls.antiDpi}</code>\n` +
       `• SNI-Spoof: <code>${urls.sniSpoof}</code>\n` +
+      `• PattNG Xray: <code>${urls.pattngXray}</code>\n` +
+      `• PattNG Anti-DPI: <code>${urls.pattngAntiDpi}</code>\n` +
+      `• PattNG SNI-Spoof: <code>${urls.pattngSniSpoof}</code>\n` +
       `• Sing-box: <code>${urls.singbox}</code>\n` +
       `• Clash (Mihomo): <code>${urls.clash}</code>\n` +
       `• Private DoH: <code>${urls.doh}</code>`;
@@ -119,6 +122,7 @@ export async function handleTelegramWebhook(
         `• Primary IPv4: <code>${settings.warp.primaryAccount.ipv4}</code>\n` +
         `• WoW: ${settings.warp.wowEnabled && settings.warp.secondaryAccount ? 'Enabled' : 'Disabled'}\n\n` +
         `• Xray: <code>${urls.warpXray}</code>\n` +
+        `• PattNG WARP: <code>${urls.pattngWarp}</code>\n` +
         `• Sing-box: <code>${urls.warpSingbox}</code>\n` +
         `• Clash: <code>${urls.warpClash}</code>\n` +
         `• WireGuard: <code>${urls.warpWireguard}</code>\n` +

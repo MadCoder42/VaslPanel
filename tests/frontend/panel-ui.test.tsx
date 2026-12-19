@@ -42,6 +42,10 @@ function makeSubs(): SubscriptionUrls {
     clash: `${base}/clash`,
     antiDpi: `${base}/anti-dpi`,
     sniSpoof: `${base}/sni-spoof`,
+    pattngXray: `${base}/pattng/xray`,
+    pattngAntiDpi: `${base}/pattng/anti-dpi`,
+    pattngSniSpoof: `${base}/pattng/sni-spoof`,
+    pattngWarp: `${base}/pattng/warp`,
     warpXray: `${base}/warp?core=xray`,
     warpSingbox: `${base}/warp?core=singbox`,
     warpClash: `${base}/warp?core=clash`,
@@ -414,15 +418,50 @@ describe('Vasl Panel Frontend UI (@testing-library/preact + jsdom)', () => {
     expect(savedPayload!.dialMode.enabled).toBe(true);
     expect(savedPayload!.dialMode.mode).toBe('ttl.10');
 
-    // Navigate to Subscriptions tab and verify ANTI-DPI and SNI-SPOOF cards render
+    // Navigate to Subscriptions tab and verify all 7 client-grouped cards and URLs render
     fireEvent.click(screen.getByRole('button', { name: 'Subscriptions' }));
     await waitFor(() => {
       expect(screen.getByText('Subscriptions Hub')).toBeTruthy();
     });
 
+    // All 7 client group headings
+    expect(screen.getByText('Universal / Shared Clients')).toBeTruthy();
+    expect(screen.getByText('PattNG / PattN')).toBeTruthy();
+    expect(screen.getByText('v2rayNG / v2rayN / Streisand')).toBeTruthy();
+    expect(screen.getByText('Hiddify / Sing-box / Nekobox')).toBeTruthy();
+    expect(screen.getByText('Clash Meta / Mihomo / FlClash')).toBeTruthy();
+    expect(screen.getByText('WireGuard / AmneziaWG')).toBeTruthy();
+    expect(screen.getByText('Private Services')).toBeTruthy();
+
+    // Shared URLs
+    expect(screen.getByText('https://edge.vasl.test/sub')).toBeTruthy();
+    expect(screen.getByText('https://edge.vasl.test/sub/normal')).toBeTruthy();
+
+    // All 4 PattNG URLs and badges
+    expect(screen.getByText('PATTNG XRAY')).toBeTruthy();
+    expect(screen.getByText('https://edge.vasl.test/sub/pattng/xray')).toBeTruthy();
+    expect(screen.getByText('PATTNG ANTI-DPI')).toBeTruthy();
+    expect(screen.getByText('https://edge.vasl.test/sub/pattng/anti-dpi')).toBeTruthy();
+    expect(screen.getByText('PATTNG SNI-SPOOF')).toBeTruthy();
+    expect(screen.getByText('https://edge.vasl.test/sub/pattng/sni-spoof')).toBeTruthy();
+    expect(screen.getByText('PATTNG WARP')).toBeTruthy();
+    expect(screen.getByText('https://edge.vasl.test/sub/pattng/warp')).toBeTruthy();
+
+    // All 4 standard v2rayNG URLs and badges
+    expect(screen.getByText('XRAY')).toBeTruthy();
+    expect(screen.getByText('https://edge.vasl.test/sub/xray')).toBeTruthy();
     expect(screen.getByText('ANTI-DPI')).toBeTruthy();
     expect(screen.getByText('https://edge.vasl.test/sub/anti-dpi')).toBeTruthy();
     expect(screen.getByText('SNI-SPOOF')).toBeTruthy();
     expect(screen.getByText('https://edge.vasl.test/sub/sni-spoof')).toBeTruthy();
+    expect(screen.getByText('WARP XRAY')).toBeTruthy();
+    expect(screen.getByText('https://edge.vasl.test/sub/warp?core=xray')).toBeTruthy();
+
+    // PattNG deep links point to v2rayng://install-config with encoded PattNG URL
+    const pattngLinks = screen.getAllByRole('link', { name: 'PattNG' });
+    expect(pattngLinks).toHaveLength(4);
+    expect(pattngLinks[0].getAttribute('href')).toBe(
+      `v2rayng://install-config?url=${encodeURIComponent('https://edge.vasl.test/sub/pattng/xray')}`,
+    );
   });
 });

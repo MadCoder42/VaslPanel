@@ -107,7 +107,7 @@ Controls how the Worker connects to destination targets (and falls back when dir
 
 ### 4.6 Anti-DPI (`fragment`, `noise`, `mux`, `antiDpiTls`, `finalMask`, `dialMode`)
 
-> The settings below apply to the `/<subPath>/anti-dpi` Xray JSON endpoint (legacy `/<subPath>/fragment` returns `404`), except `dialMode`, which applies exclusively to the dedicated **`SNI-Spoof`** (`/<subPath>/sni-spoof`) Xray JSON endpoint. Standard `/xray`, `/singbox`, `/clash`, and `/normal` endpoints remain unaffected by `antiDpiTls`, `finalMask`, and `dialMode`.
+> The settings below apply to the `/<subPath>/anti-dpi` and `/<subPath>/pattng/anti-dpi` Xray JSON endpoints (legacy `/<subPath>/fragment` returns `404`), except `dialMode`, which applies exclusively to the dedicated **`SNI-Spoof`** (`/<subPath>/sni-spoof` and `/<subPath>/pattng/sni-spoof`) Xray JSON endpoints. Standard `/xray`, `/pattng/xray`, `/singbox`, `/clash`, and `/normal` endpoints remain unaffected by `antiDpiTls`, `finalMask`, and `dialMode`.
 
 #### `fragment` (`FragmentConfig`)
 | Field | Type | Default | Description |
@@ -205,7 +205,7 @@ Default WARP endpoints (`DEFAULT_WARP_ENDPOINTS`):
 | --- | --- | --- | --- |
 | `dns.remoteDns` | `string` | `"https://8.8.8.8/dns-query"` | Remote DNS server embedded in generated client configs. |
 | `dns.localDns` | `string` | `"8.8.8.8"` | Local/direct DNS server for bypassed domestic domains. |
-| `dns.fakeDns` | `boolean` | `false` | Enables FakeDNS mode in Sing-box / Clash / Xray configs. |
+| `dns.fakeDns` | `boolean` | `false` | Enables FakeDNS mode in Sing-box / Clash / Xray configs. On the PattNG profile (`/<subPath>/pattng/*`), `'fakedns'` is placed inside `dns.servers` and the top-level `fakedns` block is omitted so PattNG can manage it natively. |
 | `dns.dohUpstream` | `string` | `"https://cloudflare-dns.com/dns-query"` | Upstream DoH resolver used by Vasl Panel's built-in `/dns-query` relay. |
 
 ### 4.10 Camouflage & Subscription Metadata

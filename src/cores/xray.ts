@@ -1,6 +1,11 @@
 import { parseHostPort } from '../outbound/dialer';
 import { getEffectiveSanctionDomains } from '../shared/defaults';
-import type { ChainProxyParsed, PanelSettings, WarpAccount } from '../shared/types';
+import type {
+  ChainProxyParsed,
+  PanelSettings,
+  WarpAccount,
+  XrayRoutingProfile,
+} from '../shared/types';
 import {
   isValidCipherSuites,
   normalizeCipherSuites,
@@ -24,14 +29,74 @@ interface XrayAntiDpiRuntime {
   dialMode?: string;
 }
 
-function buildXrayDns(settings: PanelSettings): Record<string, unknown> {
+const PATTNG_DNS_HOSTS: Record<string, string[]> = {
+  'dns.google': ['8.8.8.8', '8.8.4.4'],
+  'cloudflare-dns.com': ['1.1.1.1', '1.0.0.1'],
+  '1dot1dot1dot1.cloudflare-dns.com': ['1.1.1.1', '1.0.0.1'],
+  'dns.quad9.net': ['9.9.9.9', '149.112.112.112'],
+};
+
+const PATTNG_POLICY = {
+  levels: {
+    '0': {
+      uplinkOnly: 0,
+      downlinkOnly: 0,
+    },
+    '12': {
+      connIdle: 12,
+      uplinkOnly: 0,
+      downlinkOnly: 0,
+    },
+  },
+};
+
+function buildPattngFragmentFinalMask(settings: PanelSettings): Record<string, unknown> {
+  return {
+    tcp: [
+      {
+        type: 'fragment',
+        settings: {
+          packets: settings.fragment.packets,
+          length: settings.fragment.length,
+          delay: settings.fragment.interval,
+        },
+      },
+    ],
+  };
+}
+
+function buildPattngNoiseFinalMask(settings: PanelSettings): Record<string, unknown> {
+  const randVal =
+    settings.noise.type === 'rand' && /^\d+(?:-\d+)?$/.test(settings.noise.packet.trim())
+      ? settings.noise.packet.trim()
+      : '10-20';
+  return {
+    udp: [
+      {
+        type: 'noise',
+        settings: {
+          reset: 0,
+          noise: [{ rand: randVal, delay: settings.noise.delay }],
+        },
+      },
+    ],
+  };
+}
+
+function buildXrayDns(
+  settings: PanelSettings,
+  profile: XrayRoutingProfile = 'standard',
+): { dns: Record<string, unknown>; hasDomesticDns: boolean } {
   const servers: unknown[] = [];
+  let hasDomesticDns = false;
 
   if (settings.dns.fakeDns) {
     servers.push('fakedns');
   }
 
-  servers.push(settings.dns.remoteDns);
+  if (profile === 'standard') {
+    servers.push(settings.dns.remoteDns);
+  }
 
   const sanctionDomains = getEffectiveSanctionDomains(settings);
   if (
@@ -40,40 +105,111 @@ function buildXrayDns(settings: PanelSettings): Record<string, unknown> {
     sanctionDomains.length > 0 &&
     settings.antiSanction.dns.trim()
   ) {
-    servers.push({
-      address: settings.antiSanction.dns.trim(),
-      domains: sanctionDomains.map((d) => `domain:${d}`),
-      skipFallback: true,
-    });
+    if (profile === 'pattng') {
+      servers.push({
+        address: settings.antiSanction.dns.trim(),
+        domains: sanctionDomains.map((d) => `domain:${d}`),
+        tag: 'domestic-dns',
+        skipFallback: true,
+        finalQuery: true,
+      });
+      hasDomesticDns = true;
+    } else {
+      servers.push({
+        address: settings.antiSanction.dns.trim(),
+        domains: sanctionDomains.map((d) => `domain:${d}`),
+        skipFallback: true,
+      });
+    }
   }
 
   const bypassDomains: string[] = [];
-  if (settings.routing.bypassIran) bypassDomains.push('domain:ir');
+  if (profile === 'pattng' && settings.routing.bypassLan) {
+    bypassDomains.push('geosite:private');
+  }
+  if (settings.routing.bypassIran) {
+    bypassDomains.push('domain:ir');
+    if (profile === 'pattng') {
+      bypassDomains.push('geosite:category-ir');
+    }
+  }
   if (settings.routing.bypassChina) bypassDomains.push('geosite:cn');
-  if (settings.routing.bypassRussia) bypassDomains.push('geosite:ru');
+  if (settings.routing.bypassRussia) {
+    bypassDomains.push(profile === 'pattng' ? 'geosite:category-ru' : 'geosite:ru');
+  }
   if (settings.routing.customBypassDomains.length > 0) {
     bypassDomains.push(...settings.routing.customBypassDomains);
   }
 
   if (bypassDomains.length > 0) {
-    servers.push({
-      address: settings.dns.localDns,
-      domains: bypassDomains,
-    });
+    if (profile === 'pattng') {
+      servers.push({
+        address: settings.dns.localDns,
+        domains: bypassDomains,
+        tag: 'domestic-dns',
+        skipFallback: true,
+        finalQuery: true,
+      });
+      hasDomesticDns = true;
+    } else {
+      servers.push({
+        address: settings.dns.localDns,
+        domains: bypassDomains,
+      });
+    }
   } else {
     servers.push(settings.dns.localDns);
   }
 
+  if (profile === 'pattng') {
+    // Place catch-all remote DNS last so domain-scoped domestic-dns entries match first
+    // when disableFallbackIfMatch is enabled (matching PattNG's CoreConfigManager.configureDns).
+    servers.push(settings.dns.remoteDns);
+    return {
+      dns: {
+        tag: 'dns-module',
+        hosts: PATTNG_DNS_HOSTS,
+        servers,
+        queryStrategy: 'UseIP',
+        disableFallbackIfMatch: true,
+      },
+      hasDomesticDns,
+    };
+  }
+
   return {
-    servers,
-    queryStrategy: 'UseIP',
+    dns: {
+      servers,
+      queryStrategy: 'UseIP',
+    },
+    hasDomesticDns: false,
   };
 }
 
-function buildXrayInbounds(settings: PanelSettings): unknown[] {
+function buildXrayInbounds(
+  settings: PanelSettings,
+  profile: XrayRoutingProfile = 'standard',
+): unknown[] {
   const destOverride = settings.dns.fakeDns
     ? ['http', 'tls', 'quic', 'fakedns']
     : ['http', 'tls', 'quic'];
+
+  if (profile === 'pattng') {
+    return [
+      {
+        tag: 'socks',
+        port: 10808,
+        listen: '127.0.0.1',
+        protocol: 'socks',
+        settings: { auth: 'noauth', udp: true },
+        sniffing: {
+          enabled: true,
+          destOverride,
+          routeOnly: true,
+        },
+      },
+    ];
+  }
 
   return [
     {
@@ -105,9 +241,37 @@ function buildXrayInbounds(settings: PanelSettings): unknown[] {
 function buildXrayRoutingRules(
   settings: PanelSettings,
   proxyTarget: { outboundTag?: string; balancerTag?: string },
+  profile: XrayRoutingProfile = 'standard',
+  hasDomesticDns = false,
 ): unknown[] {
   const rules: unknown[] = [];
   const r = settings.routing;
+
+  if (profile === 'pattng') {
+    rules.push({
+      type: 'field',
+      inboundTag: ['tun', 'socks'],
+      port: '53',
+      outboundTag: 'dns-out',
+    });
+    if (hasDomesticDns) {
+      rules.push({
+        type: 'field',
+        inboundTag: ['domestic-dns'],
+        outboundTag: 'direct',
+      });
+    }
+    rules.push({
+      type: 'field',
+      inboundTag: ['dns-module'],
+      ...proxyTarget,
+    });
+    rules.push({
+      type: 'field',
+      protocol: ['bittorrent'],
+      outboundTag: 'direct',
+    });
+  }
 
   if (r.blockQuic) {
     rules.push({
@@ -162,12 +326,18 @@ function buildXrayRoutingRules(
   const directIPs: string[] = [];
 
   if (r.bypassLan) {
+    if (profile === 'pattng') {
+      directDomains.push('geosite:private');
+    }
     directIPs.push('geoip:private');
   }
   if (r.bypassIran) {
     // Standard v2fly geosite.dat does not contain code "IR" (causes EOF error in v2rayNG);
-    // use native domain:ir + standard geoip:ir instead.
+    // use native domain:ir + standard geoip:ir instead (plus geosite:category-ir for PattNG).
     directDomains.push('domain:ir');
+    if (profile === 'pattng') {
+      directDomains.push('geosite:category-ir');
+    }
     directIPs.push('geoip:ir');
   }
   if (r.bypassChina) {
@@ -175,7 +345,7 @@ function buildXrayRoutingRules(
     directIPs.push('geoip:cn');
   }
   if (r.bypassRussia) {
-    directDomains.push('geosite:ru');
+    directDomains.push(profile === 'pattng' ? 'geosite:category-ru' : 'geosite:ru');
     directIPs.push('geoip:ru');
   }
 
@@ -201,17 +371,27 @@ function buildXrayProxyOutbound(
   tag: string,
   runtime: XrayAntiDpiRuntime,
   dialerProxyTag?: string,
+  profile: XrayRoutingProfile = 'standard',
 ): Record<string, unknown> {
+  const isPattng = profile === 'pattng';
   const streamSettings: Record<string, unknown> = {
     network: 'ws',
     security: node.tls ? 'tls' : 'none',
-    wsSettings: {
-      path: node.wsPathWithEd,
-      headers: {
-        Host: node.host,
-        'User-Agent': DEFAULT_WS_USER_AGENT,
-      },
-    },
+    wsSettings: isPattng
+      ? {
+          host: node.host,
+          path: node.wsPathWithEd,
+          headers: {
+            'User-Agent': DEFAULT_WS_USER_AGENT,
+          },
+        }
+      : {
+          path: node.wsPathWithEd,
+          headers: {
+            Host: node.host,
+            'User-Agent': DEFAULT_WS_USER_AGENT,
+          },
+        },
     ...(runtime.finalmask ? { finalmask: runtime.finalmask } : {}),
     sockopt: {
       tcpKeepAliveIdle: 100,
@@ -223,20 +403,39 @@ function buildXrayProxyOutbound(
   };
 
   if (node.tls) {
-    streamSettings.tlsSettings = {
-      serverName: node.sni,
-      allowInsecure: settings.allowInsecure,
-      fingerprint: runtime.fingerprint,
-      ...(runtime.cipherSuites ? { cipherSuites: runtime.cipherSuites } : {}),
-      alpn: getWsAlpn(settings.alpn),
-    };
+    streamSettings.tlsSettings = isPattng
+      ? {
+          serverName: node.sni,
+          fingerprint: runtime.fingerprint,
+          ...(runtime.cipherSuites ? { cipherSuites: runtime.cipherSuites } : {}),
+          alpn: getWsAlpn(settings.alpn),
+        }
+      : {
+          serverName: node.sni,
+          allowInsecure: settings.allowInsecure,
+          fingerprint: runtime.fingerprint,
+          ...(runtime.cipherSuites ? { cipherSuites: runtime.cipherSuites } : {}),
+          alpn: getWsAlpn(settings.alpn),
+        };
   }
 
   const outbound: Record<string, unknown> = {
     tag,
     protocol: node.protocol,
-    settings:
-      node.protocol === 'vless'
+    settings: isPattng
+      ? node.protocol === 'vless'
+        ? {
+            address: node.address,
+            port: node.port,
+            id: settings.uuid,
+            encryption: 'none',
+          }
+        : {
+            address: node.address,
+            port: node.port,
+            password: settings.trojanPassword,
+          }
+      : node.protocol === 'vless'
         ? {
             vnext: [
               {
@@ -278,7 +477,9 @@ function buildXrayProxyOutbound(
 function buildXrayChainOutbound(
   chain: ChainProxyParsed,
   dialerProxyTag: string,
+  profile: XrayRoutingProfile = 'standard',
 ): Record<string, unknown> {
+  const isPattng = profile === 'pattng';
   const streamSettings: Record<string, unknown> = {
     network: chain.network || 'tcp',
     security: chain.security || 'none',
@@ -288,10 +489,15 @@ function buildXrayChainOutbound(
   };
 
   if (chain.network === 'ws') {
-    streamSettings.wsSettings = {
-      path: chain.path || '/',
-      headers: chain.host ? { Host: chain.host } : undefined,
-    };
+    streamSettings.wsSettings = isPattng
+      ? {
+          path: chain.path || '/',
+          ...(chain.host ? { host: chain.host } : {}),
+        }
+      : {
+          path: chain.path || '/',
+          headers: chain.host ? { Host: chain.host } : undefined,
+        };
   }
 
   if (chain.security === 'tls') {
@@ -313,21 +519,29 @@ function buildXrayChainOutbound(
     return {
       tag: 'chain',
       protocol: 'vless',
-      settings: {
-        vnext: [
-          {
+      settings: isPattng
+        ? {
             address: chain.address,
             port: chain.port,
-            users: [
+            id: chain.uuid || '',
+            encryption: 'none',
+            ...(chain.flow ? { flow: chain.flow } : {}),
+          }
+        : {
+            vnext: [
               {
-                id: chain.uuid || '',
-                encryption: 'none',
-                flow: chain.flow || '',
+                address: chain.address,
+                port: chain.port,
+                users: [
+                  {
+                    id: chain.uuid || '',
+                    encryption: 'none',
+                    flow: chain.flow || '',
+                  },
+                ],
               },
             ],
           },
-        ],
-      },
       streamSettings,
     };
   }
@@ -336,15 +550,21 @@ function buildXrayChainOutbound(
     return {
       tag: 'chain',
       protocol: 'trojan',
-      settings: {
-        servers: [
-          {
+      settings: isPattng
+        ? {
             address: chain.address,
             port: chain.port,
             password: chain.password || '',
+          }
+        : {
+            servers: [
+              {
+                address: chain.address,
+                port: chain.port,
+                password: chain.password || '',
+              },
+            ],
           },
-        ],
-      },
       streamSettings,
     };
   }
@@ -353,16 +573,23 @@ function buildXrayChainOutbound(
     return {
       tag: 'chain',
       protocol: 'shadowsocks',
-      settings: {
-        servers: [
-          {
+      settings: isPattng
+        ? {
             address: chain.address,
             port: chain.port,
             method: chain.method || 'aes-256-gcm',
             password: chain.password || '',
+          }
+        : {
+            servers: [
+              {
+                address: chain.address,
+                port: chain.port,
+                method: chain.method || 'aes-256-gcm',
+                password: chain.password || '',
+              },
+            ],
           },
-        ],
-      },
       streamSettings: {
         sockopt: { dialerProxy: dialerProxyTag },
       },
@@ -373,17 +600,23 @@ function buildXrayChainOutbound(
     return {
       tag: 'chain',
       protocol: 'socks',
-      settings: {
-        servers: [
-          {
+      settings: isPattng
+        ? {
             address: chain.address,
             port: chain.port,
-            users: chain.username
-              ? [{ user: chain.username, pass: chain.password || '' }]
-              : undefined,
+            ...(chain.username ? { user: chain.username, pass: chain.password || '' } : {}),
+          }
+        : {
+            servers: [
+              {
+                address: chain.address,
+                port: chain.port,
+                users: chain.username
+                  ? [{ user: chain.username, pass: chain.password || '' }]
+                  : undefined,
+              },
+            ],
           },
-        ],
-      },
       streamSettings: {
         sockopt: { dialerProxy: dialerProxyTag },
       },
@@ -393,17 +626,23 @@ function buildXrayChainOutbound(
   return {
     tag: 'chain',
     protocol: 'http',
-    settings: {
-      servers: [
-        {
+    settings: isPattng
+      ? {
           address: chain.address,
           port: chain.port,
-          users: chain.username
-            ? [{ user: chain.username, pass: chain.password || '' }]
-            : undefined,
+          ...(chain.username ? { user: chain.username, pass: chain.password || '' } : {}),
+        }
+      : {
+          servers: [
+            {
+              address: chain.address,
+              port: chain.port,
+              users: chain.username
+                ? [{ user: chain.username, pass: chain.password || '' }]
+                : undefined,
+            },
+          ],
         },
-      ],
-    },
     streamSettings: {
       sockopt: { dialerProxy: dialerProxyTag },
     },
@@ -414,7 +653,16 @@ function buildAuxiliaryOutbounds(
   settings: PanelSettings,
   useFragment: boolean,
   useNoise: boolean,
+  profile: XrayRoutingProfile = 'standard',
 ): Record<string, unknown>[] {
+  if (profile === 'pattng') {
+    return [
+      { tag: 'direct', protocol: 'freedom' },
+      { tag: 'block', protocol: 'blackhole' },
+      { tag: 'dns-out', protocol: 'dns', settings: { userLevel: 12 } },
+    ];
+  }
+
   const aux: Record<string, unknown>[] = [];
 
   if (useFragment) {
@@ -477,31 +725,43 @@ function buildSingleNodeXrayConfig(
   settings: PanelSettings,
   chain: ChainProxyParsed | null,
   runtime: XrayAntiDpiRuntime,
+  profile: XrayRoutingProfile = 'standard',
 ): Record<string, unknown> {
-  const dialerTag = runtime.useFragment ? 'fragment' : runtime.useNoise ? 'noise' : undefined;
+  const dialerTag =
+    profile === 'pattng'
+      ? undefined
+      : runtime.useFragment
+        ? 'fragment'
+        : runtime.useNoise
+          ? 'noise'
+          : undefined;
   const outbounds: Record<string, unknown>[] = [];
 
   if (chain) {
-    outbounds.push(buildXrayChainOutbound(chain, 'proxy'));
+    outbounds.push(buildXrayChainOutbound(chain, 'proxy', profile));
   }
-  outbounds.push(buildXrayProxyOutbound(node, settings, 'proxy', runtime, dialerTag));
-  outbounds.push(...buildAuxiliaryOutbounds(settings, runtime.useFragment, runtime.useNoise));
+  outbounds.push(buildXrayProxyOutbound(node, settings, 'proxy', runtime, dialerTag, profile));
+  outbounds.push(
+    ...buildAuxiliaryOutbounds(settings, runtime.useFragment, runtime.useNoise, profile),
+  );
 
   const proxyTarget = chain ? { outboundTag: 'chain' } : { outboundTag: 'proxy' };
+  const { dns, hasDomesticDns } = buildXrayDns(settings, profile);
 
   const config: Record<string, unknown> = {
     remarks: `${node.label}${runtime.remarkSuffix}`,
     log: { loglevel: 'warning' },
-    dns: buildXrayDns(settings),
-    inbounds: buildXrayInbounds(settings),
+    ...(profile === 'pattng' ? { policy: PATTNG_POLICY } : {}),
+    dns,
+    inbounds: buildXrayInbounds(settings, profile),
     outbounds,
     routing: {
       domainStrategy: 'IPIfNonMatch',
-      rules: buildXrayRoutingRules(settings, proxyTarget),
+      rules: buildXrayRoutingRules(settings, proxyTarget, profile, hasDomesticDns),
     },
   };
 
-  if (settings.dns.fakeDns) {
+  if (profile === 'standard' && settings.dns.fakeDns) {
     config.fakedns = [{ ipPool: '198.18.0.0/15', poolSize: 65535 }];
   }
 
@@ -512,18 +772,31 @@ function buildBestPingXrayConfig(
   endpoints: GeneratedNodeEndpoint[],
   settings: PanelSettings,
   runtime: XrayAntiDpiRuntime,
+  profile: XrayRoutingProfile = 'standard',
 ): Record<string, unknown> {
-  const dialerTag = runtime.useFragment ? 'fragment' : runtime.useNoise ? 'noise' : undefined;
+  const dialerTag =
+    profile === 'pattng'
+      ? undefined
+      : runtime.useFragment
+        ? 'fragment'
+        : runtime.useNoise
+          ? 'noise'
+          : undefined;
   const outbounds: Record<string, unknown>[] = endpoints.map((node) =>
-    buildXrayProxyOutbound(node, settings, node.id, runtime, dialerTag),
+    buildXrayProxyOutbound(node, settings, node.id, runtime, dialerTag, profile),
   );
-  outbounds.push(...buildAuxiliaryOutbounds(settings, runtime.useFragment, runtime.useNoise));
+  outbounds.push(
+    ...buildAuxiliaryOutbounds(settings, runtime.useFragment, runtime.useNoise, profile),
+  );
+
+  const { dns, hasDomesticDns } = buildXrayDns(settings, profile);
 
   const config: Record<string, unknown> = {
     remarks: `${settings.profileTitle} | Best Ping${runtime.remarkSuffix}`,
     log: { loglevel: 'warning' },
-    dns: buildXrayDns(settings),
-    inbounds: buildXrayInbounds(settings),
+    ...(profile === 'pattng' ? { policy: PATTNG_POLICY } : {}),
+    dns,
+    inbounds: buildXrayInbounds(settings, profile),
     outbounds,
     routing: {
       domainStrategy: 'IPIfNonMatch',
@@ -534,17 +807,22 @@ function buildBestPingXrayConfig(
           strategy: { type: 'leastPing' },
         },
       ],
-      rules: buildXrayRoutingRules(settings, { balancerTag: 'best-ping' }),
+      rules: buildXrayRoutingRules(
+        settings,
+        { balancerTag: 'best-ping' },
+        profile,
+        hasDomesticDns,
+      ),
     },
     observatory: {
       subjectSelector: ['proxy-'],
-      probeURL: 'https://www.gstatic.com/generate_204',
+      probeURL: 'https://www.gstatic.com/generate_24',
       probeInterval: '3m',
       enableConcurrency: true,
     },
   };
 
-  if (settings.dns.fakeDns) {
+  if (profile === 'standard' && settings.dns.fakeDns) {
     config.fakedns = [{ ipPool: '198.18.0.0/15', poolSize: 65535 }];
   }
 
@@ -554,17 +832,30 @@ function buildBestPingXrayConfig(
 export function generateXrayConfigs(
   settings: PanelSettings,
   host: string,
-  options?: { antiDpi?: boolean; sniSpoof?: boolean },
+  options?: { antiDpi?: boolean; sniSpoof?: boolean; profile?: XrayRoutingProfile },
 ): Record<string, unknown>[] {
   const allEndpoints = buildNodeEndpoints(settings, host);
   const isAntiDpi = Boolean(options?.antiDpi);
   const isSniSpoof = Boolean(options?.sniSpoof);
-  const finalmask =
+  const profile: XrayRoutingProfile = options?.profile === 'pattng' ? 'pattng' : 'standard';
+  const explicitFinalmask =
     isAntiDpi && settings.finalMask.enabled
       ? (parseFinalMaskJson(settings.finalMask.rawJson) ?? undefined)
       : undefined;
-  const useFragment = isAntiDpi ? !finalmask && Boolean(settings.fragment.enabled) : false;
-  const useNoise = Boolean(settings.noise.enabled);
+  const finalmask =
+    profile === 'pattng'
+      ? (explicitFinalmask ??
+        (isAntiDpi && settings.fragment.enabled
+          ? buildPattngFragmentFinalMask(settings)
+          : undefined))
+      : explicitFinalmask;
+  const useFragment =
+    profile === 'pattng'
+      ? false
+      : isAntiDpi
+        ? !finalmask && Boolean(settings.fragment.enabled)
+        : false;
+  const useNoise = profile === 'pattng' ? false : Boolean(settings.noise.enabled);
   const fingerprint =
     isAntiDpi && settings.antiDpiTls.fingerprint
       ? settings.antiDpiTls.fingerprint
@@ -583,7 +874,18 @@ export function generateXrayConfigs(
     !/[\r\n]/.test(settings.dialMode.mode)
       ? settings.dialMode.mode
       : undefined;
-  const remarkSuffix = isSniSpoof ? ' (SNI-Spoof)' : isAntiDpi ? ' (Anti-DPI)' : '';
+  const remarkSuffix =
+    profile === 'pattng'
+      ? isSniSpoof
+        ? ' (PattNG SNI-Spoof)'
+        : isAntiDpi
+          ? ' (PattNG Anti-DPI)'
+          : ' (PattNG)'
+      : isSniSpoof
+        ? ' (SNI-Spoof)'
+        : isAntiDpi
+          ? ' (Anti-DPI)'
+          : '';
 
   const runtime: XrayAntiDpiRuntime = {
     remarkSuffix,
@@ -604,12 +906,12 @@ export function generateXrayConfigs(
 
   const chain = parseChainProxyUri(settings.chainProxyUri);
   const configs: Record<string, unknown>[] = endpoints.map((node) =>
-    buildSingleNodeXrayConfig(node, settings, chain, runtime),
+    buildSingleNodeXrayConfig(node, settings, chain, runtime, profile),
   );
 
   // Append a Best Ping auto-balancer profile when multiple nodes exist (BPB-style)
   if (endpoints.length > 1 && !chain) {
-    configs.push(buildBestPingXrayConfig(endpoints, settings, runtime));
+    configs.push(buildBestPingXrayConfig(endpoints, settings, runtime, profile));
   }
 
   return configs;
@@ -620,6 +922,8 @@ function buildXrayWireGuardOutbound(
   account: WarpAccount,
   endpoint: string,
   dialerProxy?: string,
+  profile: XrayRoutingProfile = 'standard',
+  finalmask?: Record<string, unknown>,
 ): Record<string, unknown> {
   const { host, port } = parseHostPort(endpoint, 2408);
   const formattedEndpoint = host.includes(':') ? `[${host}]:${port}` : `${host}:${port}`;
@@ -640,34 +944,48 @@ function buildXrayWireGuardOutbound(
       ],
       reserved: account.reserved,
       mtu: account.mtu,
+      ...(profile === 'pattng' ? { remoteDNS: ['1.1.1.1', '8.8.8.8'] } : {}),
     },
   };
 
-  if (dialerProxy) {
-    outbound.streamSettings = {
-      sockopt: { dialerProxy },
-    };
+  if (dialerProxy || finalmask) {
+    const streamSettings: Record<string, unknown> = {};
+    if (finalmask) {
+      streamSettings.finalmask = finalmask;
+    }
+    if (dialerProxy) {
+      streamSettings.sockopt = { dialerProxy };
+    }
+    outbound.streamSettings = streamSettings;
   }
 
   return outbound;
 }
 
-export function generateXrayWarpConfigs(settings: PanelSettings): Record<string, unknown> {
+export function generateXrayWarpConfigs(
+  settings: PanelSettings,
+  profile: XrayRoutingProfile = 'standard',
+): Record<string, unknown> {
   const primary = settings.warp.primaryAccount;
   if (!primary) {
     throw new Error('WARP primary account is not configured. Generate a WARP account first.');
   }
 
+  const isPattng = profile === 'pattng';
   const endpoints =
     settings.warp.endpoints.length > 0 ? settings.warp.endpoints : ['162.159.192.1:2408'];
   const outbounds: Record<string, unknown>[] = [];
-  const dialerTag = settings.noise.enabled ? 'noise' : undefined;
+  const dialerTag = !isPattng && settings.noise.enabled ? 'noise' : undefined;
+  const noiseFinalmask =
+    isPattng && settings.noise.enabled ? buildPattngNoiseFinalMask(settings) : undefined;
 
   const primaryTags: string[] = [];
   endpoints.forEach((ep, index) => {
     const tag = `warp-primary-${index + 1}`;
     primaryTags.push(tag);
-    outbounds.push(buildXrayWireGuardOutbound(tag, primary, ep, dialerTag));
+    outbounds.push(
+      buildXrayWireGuardOutbound(tag, primary, ep, dialerTag, profile, noiseFinalmask),
+    );
   });
 
   let activeTarget: { outboundTag?: string; balancerTag?: string } =
@@ -683,12 +1001,13 @@ export function generateXrayWarpConfigs(settings: PanelSettings): Record<string,
         settings.warp.secondaryAccount,
         secEndpoint,
         primaryTags[0],
+        profile,
       ),
     );
     activeTarget = { outboundTag: 'warp-wow' };
   }
 
-  if (settings.noise.enabled) {
+  if (!isPattng && settings.noise.enabled) {
     outbounds.push({
       tag: 'noise',
       protocol: 'freedom',
@@ -706,16 +1025,27 @@ export function generateXrayWarpConfigs(settings: PanelSettings): Record<string,
     });
   }
 
-  outbounds.push(
-    { tag: 'direct', protocol: 'freedom', settings: { domainStrategy: 'UseIP' } },
-    { tag: 'block', protocol: 'blackhole', settings: { response: { type: 'http' } } },
-  );
+  if (isPattng) {
+    outbounds.push(
+      { tag: 'direct', protocol: 'freedom' },
+      { tag: 'block', protocol: 'blackhole' },
+      { tag: 'dns-out', protocol: 'dns', settings: { userLevel: 12 } },
+    );
+  } else {
+    outbounds.push(
+      { tag: 'direct', protocol: 'freedom', settings: { domainStrategy: 'UseIP' } },
+      { tag: 'block', protocol: 'blackhole', settings: { response: { type: 'http' } } },
+    );
+  }
+
+  const { dns, hasDomesticDns } = buildXrayDns(settings, profile);
 
   return {
-    remarks: `${settings.profileTitle} WARP${settings.warp.wowEnabled ? ' WoW' : ''}`,
+    remarks: `${settings.profileTitle} WARP${settings.warp.wowEnabled ? ' WoW' : ''}${isPattng ? ' (PattNG)' : ''}`,
     log: { loglevel: 'warning' },
-    dns: buildXrayDns(settings),
-    inbounds: buildXrayInbounds(settings),
+    ...(isPattng ? { policy: PATTNG_POLICY } : {}),
+    dns,
+    inbounds: buildXrayInbounds(settings, profile),
     outbounds,
     routing: {
       domainStrategy: 'IPIfNonMatch',
@@ -726,7 +1056,7 @@ export function generateXrayWarpConfigs(settings: PanelSettings): Record<string,
           strategy: { type: 'leastPing' },
         },
       ],
-      rules: buildXrayRoutingRules(settings, activeTarget),
+      rules: buildXrayRoutingRules(settings, activeTarget, profile, hasDomesticDns),
     },
     observatory: {
       subjectSelector: ['warp-primary-'],

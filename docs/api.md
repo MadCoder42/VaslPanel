@@ -169,6 +169,10 @@ Returns all computed subscription and service URLs (`SubscriptionUrls`) for the 
     "clash": "https://cdn.example.com/sub/clash",
     "antiDpi": "https://cdn.example.com/sub/anti-dpi",
     "sniSpoof": "https://cdn.example.com/sub/sni-spoof",
+    "pattngXray": "https://cdn.example.com/sub/pattng/xray",
+    "pattngAntiDpi": "https://cdn.example.com/sub/pattng/anti-dpi",
+    "pattngSniSpoof": "https://cdn.example.com/sub/pattng/sni-spoof",
+    "pattngWarp": "https://cdn.example.com/sub/pattng/warp",
     "warpXray": "https://cdn.example.com/sub/warp?core=xray",
     "warpSingbox": "https://cdn.example.com/sub/warp?core=singbox",
     "warpClash": "https://cdn.example.com/sub/warp?core=clash",
@@ -194,6 +198,8 @@ Inspects the incoming `User-Agent` header to automatically return the ideal form
 | `sing-box`, `singbox`, `hiddify`, `sfa`, `sfi`, `sfm` | `singbox` (Sing-box JSON) | `application/json; charset=utf-8` |
 | `v2rayng`, `v2rayn`, `streisand`, `shadowrocket`, `nekobox`, others | `normal` (Base64 VLESS/Trojan URIs) | `text/plain; charset=utf-8` |
 
+> **Note for PattNG users:** PattNG's default `User-Agent` still sends `v2rayNG/...`, so Auto-Detect (`GET /<subPath>`) serves the standard `normal` Base64 format. Always use the explicit `/<subPath>/pattng/*` links below for the PattNG-tailored Xray routing profile.
+
 ### Explicit Format Endpoints
 
 | Endpoint | Core / Output | Description |
@@ -202,9 +208,26 @@ Inspects the incoming `User-Agent` header to automatically return the ideal form
 | `GET /<subPath>/xray` | `xray` | Complete Xray-core JSON configuration with routing rules, DNS, and optional Chain Proxy. |
 | `GET /<subPath>/anti-dpi` | `anti-dpi` | Xray-core JSON configuration (`(Anti-DPI)` remarks) with TLS `fragment`, optional `finalmask` (auto-suppresses legacy `fragment` outbound), `unsafe` fingerprint / `cipherSuites`, `noise`, and `mux`. Independent of `dialMode` / `/sni-spoof`. Legacy `/<subPath>/fragment` returns `404`. |
 | `GET /<subPath>/sni-spoof` | `sni-spoof` | Dedicated Xray-core JSON configuration (`(SNI-Spoof)` remarks) with `streamSettings.sockopt.dialMode` (enabled by default as `Decoy222.auto.chatgpt.com`). Independent of Anti-DPI (`fragment`, `finalmask`, `unsafe` fingerprint, and `cipherSuites` are not applied). |
+| `GET /<subPath>/pattng/xray` | `xray` (`profile: 'pattng'`) | PattNG-tuned Xray-core JSON configuration (`(PattNG)` remarks) using the PattNG routing/DNS profile (single `socks` inbound, `dns-out`, `dns-module`, `disableFallbackIfMatch: true`, no top-level `fakedns`). |
+| `GET /<subPath>/pattng/anti-dpi` | `anti-dpi` (`profile: 'pattng'`) | PattNG-tuned Xray-core JSON configuration (`(PattNG Anti-DPI)` remarks) combining Anti-DPI settings (`finalmask`, `fragment`, `unsafe` FP, `cipherSuites`, `noise`, `mux`) with the PattNG routing/DNS profile. |
+| `GET /<subPath>/pattng/sni-spoof` | `sni-spoof` (`profile: 'pattng'`) | PattNG-tuned Xray-core JSON configuration (`(PattNG SNI-Spoof)` remarks) combining `sockopt.dialMode` with the PattNG routing/DNS profile. Independent of Anti-DPI. |
+| `GET /<subPath>/pattng/warp` | `warp` (`profile: 'pattng'`) | PattNG-tuned Xray-core WARP / WoW JSON configuration (`(PattNG)` remarks) with `dns-out` and the PattNG routing/DNS profile. |
 | `GET /<subPath>/singbox` | `singbox` | Full Sing-box JSON profile (DNS, FakeDNS, geo/custom routing, VLESS/Trojan outbounds, optional Chain Proxy). |
 | `GET /<subPath>/clash` | `clash` | Mihomo (Clash Meta) YAML profile with proxy groups (`Auto`, `Select`), rules, and DNS settings. |
 | `GET /<subPath>/warp?core=<WarpOutputCore>` | `xray` \| `singbox` \| `clash` \| `wg` \| `amnezia` | WARP, WARP Pro (AmneziaWG), and WARP-on-WARP (WoW) profiles in the requested client format. |
+
+Any unknown `/<subPath>/pattng/*` path returns `404`.
+
+### PattNG Xray Routing Profile vs. Standard v2rayNG
+
+| Feature | Standard (`profile: 'standard'`) | PattNG (`profile: 'pattng'`) |
+| --- | --- | --- |
+| **Inbounds** | Standard inbounds (socks/http as configured) | Single `socks` inbound (`127.0.0.1:10808`, `udp: true`, `routeOnly: true`) — no hardcoded `tun` inbound so PattNG injects `tun` with real device MTU |
+| **DNS Object** | Standard DNS block | `tag: "dns-module"`, `queryStrategy: "UseIP"`, `disableFallbackIfMatch: true` |
+| **Top-level `fakedns`** | Emitted when `dns.fakeDns` is `true` | Omitted (PattNG detects `'fakedns'` inside `dns.servers` directly) |
+| **DNS Outbound** | None | Appends `{ tag: "dns-out", protocol: "dns", settings: { userLevel: 12 } }` |
+| **Prepended Routing Rules** | Panel rules only | 1) `inboundTag: ["tun", "socks"]`, `port: "53"` → `dns-out`<br>2) Conditional `inboundTag: ["domestic-dns"]` → `direct` (when Anti-Sanction `direct-dns` or bypass domains are active)<br>3) `inboundTag: ["dns-module"]` → proxy/balancer<br>4) `protocol: ["bittorrent"]` → `direct` |
+| **Direct Geo Rules** | `domain:ir` + `geoip:ir`, `geoip:private` | Adds `geosite:category-ir` (with `domain:ir` + `geoip:ir`) and `geosite:private` (with `geoip:private`) |
 
 ### Subscription Response Headers
 Generated subscriptions include standard client metadata headers derived from `PanelSettings`:

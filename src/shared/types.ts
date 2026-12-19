@@ -16,6 +16,7 @@ export type NoiseApplyTo = 'ip' | 'ipv4' | 'ipv6';
 export type CamouflageMode = 'template' | 'reverse-proxy';
 export type CamouflageTemplate = 'blog' | 'maintenance' | 'nginx';
 export type SubscriptionCore = 'normal' | 'xray' | 'singbox' | 'clash' | 'anti-dpi' | 'sni-spoof' | 'warp';
+export type XrayRoutingProfile = 'standard' | 'pattng';
 export type WarpOutputCore = 'xray' | 'singbox' | 'clash' | 'wg' | 'amnezia';
 export type AntiSanctionMode = 'direct-dns' | 'proxy';
 
@@ -251,6 +252,10 @@ export interface SubscriptionUrls {
   clash: string;
   antiDpi: string;
   sniSpoof: string;
+  pattngXray: string;
+  pattngAntiDpi: string;
+  pattngSniSpoof: string;
+  pattngWarp: string;
   warpXray: string;
   warpSingbox: string;
   warpClash: string;

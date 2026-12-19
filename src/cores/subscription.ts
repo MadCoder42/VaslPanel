@@ -54,6 +54,10 @@ export function buildSubscriptionUrls(
     clash: `${base}/clash`,
     antiDpi: `${base}/anti-dpi`,
     sniSpoof: `${base}/sni-spoof`,
+    pattngXray: `${base}/pattng/xray`,
+    pattngAntiDpi: `${base}/pattng/anti-dpi`,
+    pattngSniSpoof: `${base}/pattng/sni-spoof`,
+    pattngWarp: `${base}/pattng/warp`,
     warpXray: `${base}/warp?core=xray`,
     warpSingbox: `${base}/warp?core=singbox`,
     warpClash: `${base}/warp?core=clash`,
@@ -89,7 +93,14 @@ export function handleSubscriptionRequest(
   const cleanSuffix = suffix.replace(/^\/+|\/+$/g, '').toLowerCase();
   const url = new URL(request.url);
 
-  let mode: SubscriptionCore;
+  type SubscriptionRouteMode =
+    | SubscriptionCore
+    | 'pattng/xray'
+    | 'pattng/anti-dpi'
+    | 'pattng/sni-spoof'
+    | 'pattng/warp';
+
+  let mode: SubscriptionRouteMode;
   if (!cleanSuffix) {
     mode = detectCoreFromUserAgent(request.headers.get('user-agent') || '');
   } else if (
@@ -99,6 +110,10 @@ export function handleSubscriptionRequest(
     cleanSuffix === 'clash' ||
     cleanSuffix === 'anti-dpi' ||
     cleanSuffix === 'sni-spoof' ||
+    cleanSuffix === 'pattng/xray' ||
+    cleanSuffix === 'pattng/anti-dpi' ||
+    cleanSuffix === 'pattng/sni-spoof' ||
+    cleanSuffix === 'pattng/warp' ||
     cleanSuffix === 'warp'
   ) {
     mode = cleanSuffix;
@@ -157,6 +172,66 @@ export function handleSubscriptionRequest(
         null,
         2,
       );
+      return new Response(body, {
+        status: 200,
+        headers: buildSubscriptionHeaders(
+          settings,
+          'application/json; charset=utf-8',
+          'config.json',
+        ),
+      });
+    }
+
+    if (mode === 'pattng/xray') {
+      const body = JSON.stringify(
+        generateXrayConfigs(settings, host, { antiDpi: false, profile: 'pattng' }),
+        null,
+        2,
+      );
+      return new Response(body, {
+        status: 200,
+        headers: buildSubscriptionHeaders(
+          settings,
+          'application/json; charset=utf-8',
+          'config.json',
+        ),
+      });
+    }
+
+    if (mode === 'pattng/anti-dpi') {
+      const body = JSON.stringify(
+        generateXrayConfigs(settings, host, { antiDpi: true, profile: 'pattng' }),
+        null,
+        2,
+      );
+      return new Response(body, {
+        status: 200,
+        headers: buildSubscriptionHeaders(
+          settings,
+          'application/json; charset=utf-8',
+          'config.json',
+        ),
+      });
+    }
+
+    if (mode === 'pattng/sni-spoof') {
+      const body = JSON.stringify(
+        generateXrayConfigs(settings, host, { sniSpoof: true, profile: 'pattng' }),
+        null,
+        2,
+      );
+      return new Response(body, {
+        status: 200,
+        headers: buildSubscriptionHeaders(
+          settings,
+          'application/json; charset=utf-8',
+          'config.json',
+        ),
+      });
+    }
+
+    if (mode === 'pattng/warp') {
+      const body = JSON.stringify(generateXrayWarpConfigs(settings, 'pattng'), null, 2);
       return new Response(body, {
         status: 200,
         headers: buildSubscriptionHeaders(
