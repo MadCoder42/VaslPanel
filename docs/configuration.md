@@ -105,9 +105,9 @@ Controls how the Worker connects to destination targets (and falls back when dir
 | --- | --- | --- | --- |
 | `chainProxyUri` | `string` | `""` | Optional second-hop proxy URI (`vless://`, `trojan://`, `ss://`, `socks://`, `socks5://`, `http://`, or `https://`) chained after the Worker node in client configs (Xray / Sing-box / Clash) for a dedicated exit IP. |
 
-### 4.6 Anti-DPI (`fragment`, `noise`, `mux`, `antiDpiTls`, `finalMask`, `dialMode`)
+### 4.6 Anti-DPI (`fragment`, `noise`, `mux`, `antiDpiTls`, `finalMask`, `dialMode`, `psiphon`)
 
-> The settings below apply to the `/<subPath>/anti-dpi` and `/<subPath>/pattng/anti-dpi` Xray JSON endpoints (legacy `/<subPath>/fragment` returns `404`), except `dialMode`, which applies exclusively to the dedicated **`SNI-Spoof`** (`/<subPath>/sni-spoof` and `/<subPath>/pattng/sni-spoof`) Xray JSON endpoints. Standard `/xray`, `/pattng/xray`, `/singbox`, `/clash`, and `/normal` endpoints remain unaffected by `antiDpiTls`, `finalMask`, and `dialMode`.
+> The settings below apply to the `/<subPath>/anti-dpi`, `/<subPath>/pattng/anti-dpi`, and `/<subPath>/pattng/psiphon-anti-dpi` Xray JSON endpoints (legacy `/<subPath>/fragment` returns `404`), except `dialMode`, which applies exclusively to **`SNI-Spoof`** (`/<subPath>/sni-spoof`, `/<subPath>/pattng/sni-spoof`, `/<subPath>/pattng/psiphon-sni-spoof`), and `psiphon`, which applies exclusively to the PattNG Psiphon routes (`/<subPath>/pattng/psiphon-xray`, `/<subPath>/pattng/psiphon-anti-dpi`, `/<subPath>/pattng/psiphon-sni-spoof`). Standard `/xray`, `/pattng/xray`, `/singbox`, `/clash`, and `/normal` endpoints remain unaffected by `antiDpiTls`, `finalMask`, `dialMode`, and `psiphon`.
 
 #### `fragment` (`FragmentConfig`)
 | Field | Type | Default | Description |
@@ -150,6 +150,18 @@ Controls how the Worker connects to destination targets (and falls back when dir
 | --- | --- | --- | --- |
 | `mux.enabled` | `boolean` | `false` | Enables client-side connection multiplexing. |
 | `mux.concurrency` | `number` | `8` | Maximum concurrent streams per mux connection. |
+
+#### `psiphon` (`PsiphonConfig`) — PattNG Psiphon Chaining (`/<subPath>/pattng/psiphon-*`)
+| Field | Type | Default | Description |
+| --- | --- | --- | --- |
+| `psiphon.chainDirection` | `"worker-to-psiphon" \| "psiphon-to-worker"` | `"worker-to-psiphon"` | Chaining direction. `worker-to-psiphon` tunnels Psiphon through the Worker via `secondary-socks` (`127.0.0.1:10822`, `--upstream socks5://127.0.0.1:10822`) and exits via `psiphon` (`127.0.0.1:10819`); `psiphon-to-worker` dials Worker outbound(s) through `dialerProxy: "psiphon"` without `--upstream`. Ignores `chainProxyUri`. |
+| `psiphon.region` | `string` | `""` | Optional 2-letter ISO country code (`^[A-Za-z]{2}$`, e.g., `DE`, `NL`, `US`, `GB`, `JP`, `SG`; emitted uppercased as `--psiphon-region <CC>`). Empty selects Auto / Best. |
+| `psiphon.mode` | `"auto" \| "cdn" \| "direct"` | `"auto"` | Psiphon transport mode (`--psiphon-mode <mode>`). `direct` omits all `--psiphon-cdn-*` CLI flags. |
+| `psiphon.cdnSets` | `PsiphonCdnSet[]` | `[]` | Built-in PattNG CDN sets (emitted in canonical order: `cloudflare`, `fastly`, `cloudfront`, `psiphon-akamai`, `psiphon-bunny`, `vercel`, `github`, `curated-fronting`, `legacy-android-overrides`). Active when `mode !== "direct"`. |
+| `psiphon.cdnIps` | `string` | `""` | Optional comma-separated custom CDN IPv4/IPv6 addresses (`--psiphon-cdn-ips`). Active when `mode !== "direct"`. |
+| `psiphon.cdnSni` | `string` | `""` | Optional CDN fronting SNI domain (`--psiphon-cdn-sni`). Emitted only when `mode !== "direct"` and `cdnIps` is non-empty. |
+| `psiphon.tactics` | `"auto" \| "off" \| "on"` | `"auto"` | Psiphon tactics mode (`off` → `--psiphon-tactics 0`, `on` → `--psiphon-tactics 1`, `auto` omits the flag). |
+| `psiphon.useBundledList` | `boolean` | `true` | When `true`, emits `--psiphon-server-entries shipped-list` to use PattNG's bundled Psiphon server entries. |
 
 ### 4.7 WARP, WARP Pro (AmneziaWG) & WoW (`warp`)
 

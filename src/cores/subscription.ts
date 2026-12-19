@@ -57,6 +57,9 @@ export function buildSubscriptionUrls(
     pattngXray: `${base}/pattng/xray`,
     pattngAntiDpi: `${base}/pattng/anti-dpi`,
     pattngSniSpoof: `${base}/pattng/sni-spoof`,
+    pattngPsiphonXray: `${base}/pattng/psiphon-xray`,
+    pattngPsiphonAntiDpi: `${base}/pattng/psiphon-anti-dpi`,
+    pattngPsiphonSniSpoof: `${base}/pattng/psiphon-sni-spoof`,
     pattngWarp: `${base}/pattng/warp`,
     warpXray: `${base}/warp?core=xray`,
     warpSingbox: `${base}/warp?core=singbox`,
@@ -98,6 +101,9 @@ export function handleSubscriptionRequest(
     | 'pattng/xray'
     | 'pattng/anti-dpi'
     | 'pattng/sni-spoof'
+    | 'pattng/psiphon-xray'
+    | 'pattng/psiphon-anti-dpi'
+    | 'pattng/psiphon-sni-spoof'
     | 'pattng/warp';
 
   let mode: SubscriptionRouteMode;
@@ -113,6 +119,9 @@ export function handleSubscriptionRequest(
     cleanSuffix === 'pattng/xray' ||
     cleanSuffix === 'pattng/anti-dpi' ||
     cleanSuffix === 'pattng/sni-spoof' ||
+    cleanSuffix === 'pattng/psiphon-xray' ||
+    cleanSuffix === 'pattng/psiphon-anti-dpi' ||
+    cleanSuffix === 'pattng/psiphon-sni-spoof' ||
     cleanSuffix === 'pattng/warp' ||
     cleanSuffix === 'warp'
   ) {
@@ -217,6 +226,54 @@ export function handleSubscriptionRequest(
     if (mode === 'pattng/sni-spoof') {
       const body = JSON.stringify(
         generateXrayConfigs(settings, host, { sniSpoof: true, profile: 'pattng' }),
+        null,
+        2,
+      );
+      return new Response(body, {
+        status: 200,
+        headers: buildSubscriptionHeaders(
+          settings,
+          'application/json; charset=utf-8',
+          'config.json',
+        ),
+      });
+    }
+
+    if (mode === 'pattng/psiphon-xray') {
+      const body = JSON.stringify(
+        generateXrayConfigs(settings, host, { antiDpi: false, profile: 'pattng', psiphon: true }),
+        null,
+        2,
+      );
+      return new Response(body, {
+        status: 200,
+        headers: buildSubscriptionHeaders(
+          settings,
+          'application/json; charset=utf-8',
+          'config.json',
+        ),
+      });
+    }
+
+    if (mode === 'pattng/psiphon-anti-dpi') {
+      const body = JSON.stringify(
+        generateXrayConfigs(settings, host, { antiDpi: true, profile: 'pattng', psiphon: true }),
+        null,
+        2,
+      );
+      return new Response(body, {
+        status: 200,
+        headers: buildSubscriptionHeaders(
+          settings,
+          'application/json; charset=utf-8',
+          'config.json',
+        ),
+      });
+    }
+
+    if (mode === 'pattng/psiphon-sni-spoof') {
+      const body = JSON.stringify(
+        generateXrayConfigs(settings, host, { sniSpoof: true, profile: 'pattng', psiphon: true }),
         null,
         2,
       );

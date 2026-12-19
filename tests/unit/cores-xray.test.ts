@@ -1004,4 +1004,379 @@ describe('Xray JSON core generators', () => {
       ).toBe(false);
     }
   });
+
+  describe('PattNG Psiphon chaining (aetherCommand)', () => {
+    it('generates worker-to-psiphon configs (single-node and Best Ping) with secondary-socks Rule 0, dns-module -> Worker, user traffic -> psiphon, and ignores chainProxyUri', () => {
+      const settings = createDefaultSettings({
+        UUID: '11223344-5566-4778-99aa-bbccddeeff00',
+        TROJAN_PASSWORD: 'TrojanSecretPassword',
+      });
+      settings.cleanIPs = ['104.16.132.229'];
+      settings.tlsPorts = [443];
+      settings.chainProxyUri =
+        'vless://aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee@exit.example.net:443?security=tls&sni=exit.example.net#ExitNode';
+      // Default psiphon: worker-to-psiphon, mode: 'auto', region: '', tactics: 'auto', useBundledList: true
+
+      const configs = generateXrayConfigs(settings, 'edge.example.com', {
+        antiDpi: false,
+        profile: 'pattng',
+        psiphon: true,
+      }) as Record<string, any>[];
+
+      expect(configs.length).toBeGreaterThan(1);
+
+      const single = configs[0];
+      const bestPing = configs[configs.length - 1];
+
+      expect(single.remarks).toContain(' (PattNG Psiphon)');
+      expect(bestPing.remarks).toContain('Best Ping (PattNG Psiphon)');
+
+      const expectedCmd =
+        'aether --bind 127.0.0.1:10819 --psiphon-only --psiphon-mode auto --psiphon-server-entries shipped-list --upstream socks5://127.0.0.1:10822';
+
+      for (const [cfg, workerTarget] of [
+        [single, { outboundTag: 'proxy' }],
+        [bestPing, { balancerTag: 'best-ping' }],
+      ] as const) {
+        expect(cfg.aetherCommand).toBe(expectedCmd);
+
+        // Inbounds: socks:10808 + secondary-socks:10822 (mixed, udp: true)
+        expect(cfg.inbounds).toHaveLength(2);
+        expect(cfg.inbounds[0]).toMatchObject({
+          tag: 'socks',
+          port: 10808,
+          listen: '127.0.0.1',
+          protocol: 'socks',
+        });
+        expect(cfg.inbounds[1]).toEqual({
+          tag: 'secondary-socks',
+          port: 10822,
+          listen: '127.0.0.1',
+          protocol: 'mixed',
+          settings: { udp: true },
+        });
+
+        // Outbounds: psiphon SOCKS5 with numeric port 10819, NO chain outbound
+        const psiphonOut = cfg.outbounds.find((o: any) => o.tag === 'psiphon');
+        expect(psiphonOut).toEqual({
+          tag: 'psiphon',
+          protocol: 'socks',
+          settings: { address: '127.0.0.1', port: 10819 },
+        });
+        expect(typeof psiphonOut.settings.port).toBe('number');
+        expect(cfg.outbounds.some((o: any) => o.tag === 'chain')).toBe(false);
+
+        // Worker proxy outbound(s) do NOT dial through psiphon in worker-to-psiphon
+        const workerOuts = cfg.outbounds.filter(
+          (o: any) => o.protocol === 'vless' || o.protocol === 'trojan',
+        );
+        expect(workerOuts.length).toBeGreaterThan(0);
+        for (const out of workerOuts) {
+          expect(out.streamSettings.sockopt?.dialerProxy).toBeUndefined();
+        }
+
+        // Rule 0 (top priority): secondary-socks -> Worker proxy / best-ping
+        expect(cfg.routing.rules[0]).toEqual({
+          type: 'field',
+          inboundTag: ['secondary-socks'],
+          ...workerTarget,
+        });
+
+        // dns-module routes via Worker proxy / best-ping for fast resolution during Psiphon warm-up
+        const dnsRule = cfg.routing.rules.find(
+          (r: any) => Array.isArray(r.inboundTag) && r.inboundTag.includes('dns-module'),
+        );
+        expect(dnsRule).toEqual({
+          type: 'field',
+          inboundTag: ['dns-module'],
+          ...workerTarget,
+        });
+
+        // User traffic catch-all routes through psiphon
+        const finalRule = cfg.routing.rules[cfg.routing.rules.length - 1];
+        expect(finalRule).toEqual({
+          type: 'field',
+          network: 'tcp,udp',
+          outboundTag: 'psiphon',
+        });
+      }
+    });
+
+    it('generates psiphon-to-worker configs (single-node and Best Ping) with dialerProxy: psiphon, no secondary-socks, no --upstream, and ignores chainProxyUri', () => {
+      const settings = createDefaultSettings({
+        UUID: '11223344-5566-4778-99aa-bbccddeeff00',
+        TROJAN_PASSWORD: 'TrojanSecretPassword',
+      });
+      settings.cleanIPs = ['104.16.132.229'];
+      settings.tlsPorts = [443];
+      settings.chainProxyUri =
+        'vless://aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee@exit.example.net:443?security=tls&sni=exit.example.net#ExitNode';
+      settings.psiphon = {
+        ...settings.psiphon,
+        chainDirection: 'psiphon-to-worker',
+      };
+
+      const configs = generateXrayConfigs(settings, 'edge.example.com', {
+        antiDpi: false,
+        profile: 'pattng',
+        psiphon: true,
+      }) as Record<string, any>[];
+
+      expect(configs.length).toBeGreaterThan(1);
+
+      const single = configs[0];
+      const bestPing = configs[configs.length - 1];
+
+      expect(single.remarks).toContain(' (PattNG Psiphon)');
+      expect(bestPing.remarks).toContain('Best Ping (PattNG Psiphon)');
+
+      const expectedCmd =
+        'aether --bind 127.0.0.1:10819 --psiphon-only --psiphon-mode auto --psiphon-server-entries shipped-list';
+
+      for (const [cfg, workerTarget] of [
+        [single, { outboundTag: 'proxy' }],
+        [bestPing, { balancerTag: 'best-ping' }],
+      ] as const) {
+        expect(cfg.aetherCommand).toBe(expectedCmd);
+        expect(cfg.aetherCommand).not.toContain('--upstream');
+
+        // Only socks inbound, NO secondary-socks
+        expect(cfg.inbounds).toHaveLength(1);
+        expect(cfg.inbounds[0].tag).toBe('socks');
+        expect(cfg.inbounds.some((i: any) => i.tag === 'secondary-socks')).toBe(false);
+
+        // psiphon outbound present with numeric port 10819, NO chain outbound
+        const psiphonOut = cfg.outbounds.find((o: any) => o.tag === 'psiphon');
+        expect(psiphonOut).toEqual({
+          tag: 'psiphon',
+          protocol: 'socks',
+          settings: { address: '127.0.0.1', port: 10819 },
+        });
+        expect(typeof psiphonOut.settings.port).toBe('number');
+        expect(cfg.outbounds.some((o: any) => o.tag === 'chain')).toBe(false);
+
+        // Worker proxy outbound(s) dial through psiphon
+        const workerOuts = cfg.outbounds.filter(
+          (o: any) => o.protocol === 'vless' || o.protocol === 'trojan',
+        );
+        expect(workerOuts.length).toBeGreaterThan(0);
+        for (const out of workerOuts) {
+          expect(out.streamSettings.sockopt.dialerProxy).toBe('psiphon');
+        }
+
+        // No secondary-socks routing rule
+        expect(
+          cfg.routing.rules.some(
+            (r: any) => Array.isArray(r.inboundTag) && r.inboundTag.includes('secondary-socks'),
+          ),
+        ).toBe(false);
+
+        // dns-module routes via Worker proxy / best-ping
+        const dnsRule = cfg.routing.rules.find(
+          (r: any) => Array.isArray(r.inboundTag) && r.inboundTag.includes('dns-module'),
+        );
+        expect(dnsRule).toEqual({
+          type: 'field',
+          inboundTag: ['dns-module'],
+          ...workerTarget,
+        });
+
+        // User traffic catch-all routes through Worker proxy / best-ping
+        const finalRule = cfg.routing.rules[cfg.routing.rules.length - 1];
+        expect(finalRule).toEqual({
+          type: 'field',
+          network: 'tcp,udp',
+          ...workerTarget,
+        });
+      }
+    });
+
+    it('builds exact aetherCommand CLI flags across modes, canonical cdnSets, cdnIps/cdnSni gating, uppercase region, tactics, and useBundledList', () => {
+      type PsiphonPatch = Partial<ReturnType<typeof createDefaultSettings>['psiphon']>;
+      const makeCmd = (patch: PsiphonPatch) => {
+        const s = createDefaultSettings();
+        s.cleanIPs = ['104.16.132.229'];
+        s.tlsPorts = [443];
+        s.psiphon = { ...s.psiphon, ...patch };
+        const cfgs = generateXrayConfigs(s, 'edge.example.com', {
+          profile: 'pattng',
+          psiphon: true,
+        }) as Record<string, any>[];
+        return cfgs[0].aetherCommand as string;
+      };
+
+      // Full CDN mode with canonical cdnSets ordering, cdnIps + cdnSni, lowercase region -> uppercased, tactics: 'on' -> 1, useBundledList: true
+      expect(
+        makeCmd({
+          chainDirection: 'worker-to-psiphon',
+          mode: 'cdn',
+          cdnIps: '104.16.132.229, 104.16.133.229',
+          cdnSni: 'front.example.com',
+          cdnSets: ['legacy-android-overrides', 'github', 'cloudflare', 'fastly'],
+          region: 'de',
+          tactics: 'on',
+          useBundledList: true,
+        }),
+      ).toBe(
+        'aether --bind 127.0.0.1:10819 --psiphon-only --psiphon-mode cdn --psiphon-cdn-ips 104.16.132.229,104.16.133.229 --psiphon-cdn-sni front.example.com --psiphon-cdn-sets cloudflare,fastly,github,legacy-android-overrides --psiphon-region DE --psiphon-tactics 1 --psiphon-server-entries shipped-list --upstream socks5://127.0.0.1:10822',
+      );
+
+      // mode: 'direct' omits --psiphon-cdn-ips, --psiphon-cdn-sni, and --psiphon-cdn-sets; tactics: 'off' -> 0; useBundledList: false omits --psiphon-server-entries
+      expect(
+        makeCmd({
+          chainDirection: 'psiphon-to-worker',
+          mode: 'direct',
+          cdnIps: '104.16.132.229',
+          cdnSni: 'front.example.com',
+          cdnSets: ['cloudflare', 'fastly'],
+          region: 'nl',
+          tactics: 'off',
+          useBundledList: false,
+        }),
+      ).toBe(
+        'aether --bind 127.0.0.1:10819 --psiphon-only --psiphon-mode direct --psiphon-region NL --psiphon-tactics 0',
+      );
+
+      // cdnSni is gated by non-empty cdnIps (omitted when cdnIps is empty)
+      const noIpsCmd = makeCmd({
+        mode: 'auto',
+        cdnIps: '',
+        cdnSni: 'front.example.com',
+        cdnSets: ['vercel', 'cloudfront'],
+        region: '',
+        tactics: 'auto',
+        useBundledList: true,
+      });
+      expect(noIpsCmd).not.toContain('--psiphon-cdn-ips');
+      expect(noIpsCmd).not.toContain('--psiphon-cdn-sni');
+      expect(noIpsCmd).not.toContain('--psiphon-region');
+      expect(noIpsCmd).not.toContain('--psiphon-tactics');
+      expect(noIpsCmd).toContain('--psiphon-cdn-sets cloudfront,vercel');
+      expect(noIpsCmd).toContain('--psiphon-server-entries shipped-list');
+
+      // Defensive stripping of flag-like values starting with '-'
+      const injectedCmd = makeCmd({
+        mode: 'cdn',
+        cdnIps: '-104.16.132.229',
+        cdnSni: '--upstream',
+        region: '-X',
+      });
+      expect(injectedCmd).not.toContain('-104.16.132.229');
+      expect(injectedCmd).not.toContain('--psiphon-cdn-sni');
+      expect(injectedCmd).not.toContain('--psiphon-region');
+    });
+
+    it('composes PattNG Psiphon cleanly with Anti-DPI (finalmask, unsafe, cipherSuites) and SNI-Spoof (dialMode) in both directions', () => {
+      for (const direction of ['worker-to-psiphon', 'psiphon-to-worker'] as const) {
+        const settings = createDefaultSettings();
+        settings.cleanIPs = ['104.16.132.229'];
+        settings.tlsPorts = [443];
+        settings.enableNonTls = true;
+        settings.nonTlsPorts = [80];
+        settings.psiphon = {
+          ...settings.psiphon,
+          chainDirection: direction,
+          region: 'DE',
+        };
+        settings.antiDpiTls = {
+          fingerprint: 'unsafe',
+          cipherSuitesEnabled: true,
+          cipherSuites: CIPHER_SUITES_PRESETS[0].value,
+        };
+        settings.finalMask = {
+          enabled: true,
+          rawJson: FINAL_MASK_PRESETS[0].value,
+        };
+        settings.dialMode = {
+          enabled: true,
+          mode: DIAL_MODE_PRESETS[3].value,
+        };
+
+        // 1) PattNG Psiphon Anti-DPI
+        const antiDpiConfigs = generateXrayConfigs(settings, 'edge.example.com', {
+          antiDpi: true,
+          profile: 'pattng',
+          psiphon: true,
+        }) as Record<string, any>[];
+        expect(antiDpiConfigs[0].remarks).toContain(' (PattNG Psiphon Anti-DPI)');
+        expect(antiDpiConfigs[antiDpiConfigs.length - 1].remarks).toContain(
+          'Best Ping (PattNG Psiphon Anti-DPI)',
+        );
+        expect(antiDpiConfigs.some((c) => c.remarks.includes(':80'))).toBe(false);
+        expect(antiDpiConfigs[0].aetherCommand).toContain('--psiphon-region DE');
+
+        const antiDpiProxy = antiDpiConfigs[0].outbounds.find((o: any) => o.tag === 'proxy');
+        expect(antiDpiProxy.streamSettings.finalmask).toEqual(
+          JSON.parse(FINAL_MASK_PRESETS[0].value),
+        );
+        expect(antiDpiProxy.streamSettings.tlsSettings.fingerprint).toBe('unsafe');
+        expect(antiDpiProxy.streamSettings.tlsSettings.cipherSuites).toBe(
+          CIPHER_SUITES_PRESETS[0].value,
+        );
+        expect(antiDpiProxy.streamSettings.sockopt?.dialMode).toBeUndefined();
+        if (direction === 'psiphon-to-worker') {
+          expect(antiDpiProxy.streamSettings.sockopt.dialerProxy).toBe('psiphon');
+        } else {
+          expect(antiDpiProxy.streamSettings.sockopt?.dialerProxy).toBeUndefined();
+        }
+
+        // 2) PattNG Psiphon SNI-Spoof
+        const sniSpoofConfigs = generateXrayConfigs(settings, 'edge.example.com', {
+          sniSpoof: true,
+          profile: 'pattng',
+          psiphon: true,
+        }) as Record<string, any>[];
+        expect(sniSpoofConfigs[0].remarks).toContain(' (PattNG Psiphon SNI-Spoof)');
+        expect(sniSpoofConfigs[sniSpoofConfigs.length - 1].remarks).toContain(
+          'Best Ping (PattNG Psiphon SNI-Spoof)',
+        );
+        expect(sniSpoofConfigs.some((c) => c.remarks.includes(':80'))).toBe(false);
+        expect(sniSpoofConfigs[0].aetherCommand).toContain('--psiphon-region DE');
+
+        const spoofProxy = sniSpoofConfigs[0].outbounds.find((o: any) => o.tag === 'proxy');
+        expect(spoofProxy.streamSettings.sockopt.dialMode).toBe(DIAL_MODE_PRESETS[3].value);
+        expect(spoofProxy.streamSettings.finalmask).toBeUndefined();
+        expect(spoofProxy.streamSettings.tlsSettings.cipherSuites).toBeUndefined();
+        if (direction === 'psiphon-to-worker') {
+          expect(spoofProxy.streamSettings.sockopt.dialerProxy).toBe('psiphon');
+        } else {
+          expect(spoofProxy.streamSettings.sockopt?.dialerProxy).toBeUndefined();
+        }
+      }
+    });
+
+    it('never emits aetherCommand, psiphon outbound, or secondary-socks on standard v2rayNG profile or non-psiphon PattNG configs', () => {
+      const settings = createDefaultSettings();
+      settings.cleanIPs = ['104.16.132.229'];
+      settings.tlsPorts = [443];
+      settings.psiphon = {
+        ...settings.psiphon,
+        chainDirection: 'psiphon-to-worker',
+        region: 'DE',
+      };
+
+      const standardWithPsiphonFlag = generateXrayConfigs(settings, 'edge.example.com', {
+        profile: 'standard',
+        psiphon: true,
+      }) as Record<string, any>[];
+      const defaultStandard = generateXrayConfigs(settings, 'edge.example.com', {
+        psiphon: true,
+      }) as Record<string, any>[];
+      const pattngNonPsiphon = generateXrayConfigs(settings, 'edge.example.com', {
+        profile: 'pattng',
+        psiphon: false,
+      }) as Record<string, any>[];
+
+      for (const configs of [standardWithPsiphonFlag, defaultStandard, pattngNonPsiphon]) {
+        for (const cfg of configs) {
+          expect(cfg.aetherCommand).toBeUndefined();
+          expect(cfg.outbounds.some((o: any) => o.tag === 'psiphon')).toBe(false);
+          expect(cfg.inbounds.some((i: any) => i.tag === 'secondary-socks')).toBe(false);
+          for (const out of cfg.outbounds) {
+            expect(out.streamSettings?.sockopt?.dialerProxy).not.toBe('psiphon');
+          }
+        }
+      }
+    });
+  });
 });

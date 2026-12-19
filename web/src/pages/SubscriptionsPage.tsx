@@ -140,6 +140,45 @@ export function SubscriptionsPage({
           },
           allowQrDeepLinks: true,
         },
+        {
+          key: 'pattngPsiphonXray',
+          title: t('subPattngPsiphonXrayName'),
+          desc: t('subPattngPsiphonXrayDesc'),
+          url: subs.pattngPsiphonXray,
+          badge: 'PSIPHON XRAY',
+          badgeColor: 'bg-teal-600 text-white',
+          deepLinkApp: {
+            label: 'PattNG',
+            href: `v2rayng://install-config?url=${encodeURIComponent(subs.pattngPsiphonXray)}`,
+          },
+          allowQrDeepLinks: true,
+        },
+        {
+          key: 'pattngPsiphonAntiDpi',
+          title: t('subPattngPsiphonAntiDpiName'),
+          desc: t('subPattngPsiphonAntiDpiDesc'),
+          url: subs.pattngPsiphonAntiDpi,
+          badge: 'PSIPHON ANTI-DPI',
+          badgeColor: 'bg-violet-600 text-white',
+          deepLinkApp: {
+            label: 'PattNG',
+            href: `v2rayng://install-config?url=${encodeURIComponent(subs.pattngPsiphonAntiDpi)}`,
+          },
+          allowQrDeepLinks: true,
+        },
+        {
+          key: 'pattngPsiphonSniSpoof',
+          title: t('subPattngPsiphonSniSpoofName'),
+          desc: t('subPattngPsiphonSniSpoofDesc'),
+          url: subs.pattngPsiphonSniSpoof,
+          badge: 'PSIPHON SNI-SPOOF',
+          badgeColor: 'bg-cyan-600 text-white',
+          deepLinkApp: {
+            label: 'PattNG',
+            href: `v2rayng://install-config?url=${encodeURIComponent(subs.pattngPsiphonSniSpoof)}`,
+          },
+          allowQrDeepLinks: true,
+        },
       ]
     : [];
 

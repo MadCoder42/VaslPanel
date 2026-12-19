@@ -1,6 +1,7 @@
 import yaml from 'js-yaml';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { base64ToBytes } from '../../src/auth/crypto';
+import { buildSubscriptionUrls } from '../../src/cores/subscription';
 import {
   CIPHER_SUITES_PRESETS,
   DIAL_MODE_PRESETS,
@@ -323,5 +324,90 @@ describe('Subscription Router & User-Agent Auto-Detection Integration', () => {
     await kv.put(KV_KEYS.SETTINGS, JSON.stringify(settings));
     const missingPattngWarpRes = await fetchSub('/my-secret-sub/pattng/warp');
     expect(missingPattngWarpRes.status).toBe(400);
+  });
+
+  it('serves PattNG Psiphon endpoints (/pattng/psiphon-xray, /pattng/psiphon-anti-dpi, /pattng/psiphon-sni-spoof) and exposes them in buildSubscriptionUrls', async () => {
+    const urls = buildSubscriptionUrls('https://sub.vasl.test', settings);
+    expect(urls.pattngPsiphonXray).toBe('https://sub.vasl.test/my-secret-sub/pattng/psiphon-xray');
+    expect(urls.pattngPsiphonAntiDpi).toBe(
+      'https://sub.vasl.test/my-secret-sub/pattng/psiphon-anti-dpi',
+    );
+    expect(urls.pattngPsiphonSniSpoof).toBe(
+      'https://sub.vasl.test/my-secret-sub/pattng/psiphon-sni-spoof',
+    );
+
+    settings.antiDpiTls = {
+      fingerprint: 'unsafe',
+      cipherSuitesEnabled: true,
+      cipherSuites: CIPHER_SUITES_PRESETS[0].value,
+    };
+    settings.finalMask = {
+      enabled: true,
+      rawJson: FINAL_MASK_PRESETS[0].value,
+    };
+    settings.dialMode = {
+      enabled: true,
+      mode: DIAL_MODE_PRESETS[3].value,
+    };
+    settings.psiphon = {
+      ...settings.psiphon,
+      chainDirection: 'worker-to-psiphon',
+      region: 'DE',
+    };
+    await kv.put(KV_KEYS.SETTINGS, JSON.stringify(settings));
+
+    const xrayRes = await fetchSub('/my-secret-sub/pattng/psiphon-xray');
+    expect(xrayRes.status).toBe(200);
+    assertStandardSubscriptionHeaders(xrayRes, 'config.json');
+    const xrayJson = (await xrayRes.json()) as Record<string, any>[];
+    expect(Array.isArray(xrayJson)).toBe(true);
+    expect(xrayJson.length).toBeGreaterThan(1);
+    expect(xrayJson[0].remarks).toContain(' (PattNG Psiphon)');
+    expect(xrayJson[0].aetherCommand).toContain('--psiphon-only');
+    expect(xrayJson[0].aetherCommand).toContain('--psiphon-region DE');
+    expect(xrayJson[0].aetherCommand).toContain('--upstream socks5://127.0.0.1:10822');
+    expect(xrayJson[0].inbounds.some((i: any) => i.tag === 'secondary-socks')).toBe(true);
+    expect(xrayJson[0].outbounds.find((o: any) => o.tag === 'psiphon')).toEqual({
+      tag: 'psiphon',
+      protocol: 'socks',
+      settings: { address: '127.0.0.1', port: 10819 },
+    });
+
+    const antiDpiRes = await fetchSub('/my-secret-sub/pattng/psiphon-anti-dpi');
+    expect(antiDpiRes.status).toBe(200);
+    assertStandardSubscriptionHeaders(antiDpiRes, 'config.json');
+    const antiDpiJson = (await antiDpiRes.json()) as Record<string, any>[];
+    expect(Array.isArray(antiDpiJson)).toBe(true);
+    expect(antiDpiJson[0].remarks).toContain(' (PattNG Psiphon Anti-DPI)');
+    expect(antiDpiJson[0].aetherCommand).toContain('--psiphon-only');
+    const antiDpiProxy = antiDpiJson[0].outbounds.find((o: any) => o.tag === 'proxy');
+    expect(antiDpiProxy.streamSettings.finalmask).toEqual(JSON.parse(FINAL_MASK_PRESETS[0].value));
+    expect(antiDpiProxy.streamSettings.tlsSettings.fingerprint).toBe('unsafe');
+    expect(antiDpiProxy.streamSettings.tlsSettings.cipherSuites).toBe(
+      CIPHER_SUITES_PRESETS[0].value,
+    );
+
+    const sniSpoofRes = await fetchSub('/my-secret-sub/pattng/psiphon-sni-spoof');
+    expect(sniSpoofRes.status).toBe(200);
+    assertStandardSubscriptionHeaders(sniSpoofRes, 'config.json');
+    const sniSpoofJson = (await sniSpoofRes.json()) as Record<string, any>[];
+    expect(Array.isArray(sniSpoofJson)).toBe(true);
+    expect(sniSpoofJson[0].remarks).toContain(' (PattNG Psiphon SNI-Spoof)');
+    expect(sniSpoofJson[0].aetherCommand).toContain('--psiphon-only');
+    const spoofProxy = sniSpoofJson[0].outbounds.find((o: any) => o.tag === 'proxy');
+    expect(spoofProxy.streamSettings.sockopt.dialMode).toBe(DIAL_MODE_PRESETS[3].value);
+    expect(spoofProxy.streamSettings.finalmask).toBeUndefined();
+    expect(spoofProxy.streamSettings.tlsSettings.cipherSuites).toBeUndefined();
+
+    // Verify psiphon-to-worker mode over HTTP subscription route
+    settings.psiphon.chainDirection = 'psiphon-to-worker';
+    await kv.put(KV_KEYS.SETTINGS, JSON.stringify(settings));
+    const p2wRes = await fetchSub('/my-secret-sub/pattng/psiphon-xray');
+    expect(p2wRes.status).toBe(200);
+    const p2wJson = (await p2wRes.json()) as Record<string, any>[];
+    expect(p2wJson[0].aetherCommand).not.toContain('--upstream');
+    expect(p2wJson[0].inbounds.some((i: any) => i.tag === 'secondary-socks')).toBe(false);
+    const p2wProxy = p2wJson[0].outbounds.find((o: any) => o.tag === 'proxy');
+    expect(p2wProxy.streamSettings.sockopt.dialerProxy).toBe('psiphon');
   });
 });

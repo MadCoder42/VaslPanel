@@ -11,7 +11,7 @@ Vasl Panel generates ready-to-import subscriptions and WARP/AmneziaWG profiles f
 The **Subscriptions** tab organizes all links into 7 client-oriented cards:
 
 1. **Universal / Shared Clients** — `auto` (Smart Auto-Detect) and `normal` (Standard Base64 URIs).
-2. **PattNG / PattN** — Dedicated PattNG-profile endpoints: `pattngXray` (`/<subPath>/pattng/xray`), `pattngAntiDpi` (`/<subPath>/pattng/anti-dpi`), `pattngSniSpoof` (`/<subPath>/pattng/sni-spoof`), and `pattngWarp` (`/<subPath>/pattng/warp`).
+2. **PattNG / PattN** — Dedicated PattNG-profile endpoints: `pattngXray` (`/<subPath>/pattng/xray`), `pattngAntiDpi` (`/<subPath>/pattng/anti-dpi`), `pattngSniSpoof` (`/<subPath>/pattng/sni-spoof`), `pattngPsiphonXray` (`/<subPath>/pattng/psiphon-xray`), `pattngPsiphonAntiDpi` (`/<subPath>/pattng/psiphon-anti-dpi`), `pattngPsiphonSniSpoof` (`/<subPath>/pattng/psiphon-sni-spoof`), and `pattngWarp` (`/<subPath>/pattng/warp`).
 3. **v2rayNG / v2rayN / Streisand** — Standard Xray endpoints: `xray`, `antiDpi`, `sniSpoof`, and `warpXray`.
 4. **Hiddify / Sing-box / Nekobox** — `singbox` and `warpSingbox`.
 5. **Clash Meta / Mihomo / FlClash** — `clash` and `warpClash`.
@@ -24,7 +24,7 @@ The **Subscriptions** tab organizes all links into 7 client-oriented cards:
 
 | Client App | Platform | Recommended Subscription URL | Notes |
 | --- | --- | --- | --- |
-| **PattNG / PattN** | Android | `pattngXray`, `pattngAntiDpi`, `pattngSniSpoof`, or `pattngWarp` | Use the explicit `/pattng/*` links (PattNG's default User-Agent still sends `v2rayNG/...`, so Auto-Detect does not pick the PattNG profile). Injects `tun` automatically with device MTU, `dns-out`, `dns-module`, `disableFallbackIfMatch: true`, no top-level `fakedns`, and `geosite:category-ir` / `geosite:private`. |
+| **PattNG / PattN** | Android | `pattngXray`, `pattngAntiDpi`, `pattngSniSpoof`, `pattngPsiphonXray`, `pattngPsiphonAntiDpi`, `pattngPsiphonSniSpoof`, or `pattngWarp` | Use the explicit `/pattng/*` links (PattNG's default User-Agent still sends `v2rayNG/...`, so Auto-Detect does not pick the PattNG profile). Injects `tun` automatically with device MTU, `dns-out`, `dns-module`, `disableFallbackIfMatch: true`, no top-level `fakedns`, and `geosite:category-ir` / `geosite:private`; `/pattng/psiphon-*` also chains Worker nodes with PattNG's built-in Aether + Psiphon sidecar (`aetherCommand`). |
 | **v2rayNG** | Android | `auto`, `normal`, `xray`, `antiDpi`, `sniSpoof`, or `warpXray` | Supports Xray Anti-DPI (`fragment`, `finalmask`, `noise`, `mux`), `unsafe` fingerprint, `cipherSuites`, and dedicated `SNI-Spoof` `dialMode`. |
 | **v2rayN** | Windows / Linux / macOS | `auto`, `normal`, `xray`, `antiDpi`, or `warpXray` | Switch core to Xray-core or Sing-box inside v2rayN. |
 | **Hiddify** | Android / iOS / Windows / macOS / Linux | `auto`, `singbox`, or `warpSingbox` | Auto-detects Sing-box / Clash features via User-Agent. |
@@ -54,7 +54,12 @@ Because **PattNG**'s default `User-Agent` still sends `v2rayNG/...`, relying on 
 - **`/<subPath>/pattng/xray`** — Standard Xray nodes with the PattNG routing & DNS profile (`(PattNG)` remarks).
 - **`/<subPath>/pattng/anti-dpi`** — Anti-DPI settings (`finalmask`, `fragment`, `unsafe` fingerprint, `cipherSuites`, `noise`, `mux`) with the PattNG profile (`(PattNG Anti-DPI)` remarks).
 - **`/<subPath>/pattng/sni-spoof`** — Dedicated `sockopt.dialMode` (`SNI-Spoof`) with the PattNG profile (`(PattNG SNI-Spoof)` remarks).
+- **`/<subPath>/pattng/psiphon-xray`** — Standard Xray nodes chained with PattNG's Aether + Psiphon sidecar (`(PattNG Psiphon)` remarks).
+- **`/<subPath>/pattng/psiphon-anti-dpi`** — Anti-DPI settings (`finalmask`, `fragment`, `unsafe` fingerprint, `cipherSuites`, `noise`, `mux`) chained with PattNG Psiphon (`(PattNG Psiphon Anti-DPI)` remarks).
+- **`/<subPath>/pattng/psiphon-sni-spoof`** — Dedicated `sockopt.dialMode` (`SNI-Spoof`) chained with PattNG Psiphon (`(PattNG Psiphon SNI-Spoof)` remarks).
 - **`/<subPath>/pattng/warp`** — WARP / WoW Xray profile tuned for PattNG (`(PattNG)` remarks).
+
+> **PattNG Psiphon Chaining Note:** Configure Psiphon options once in Vasl Panel → **Anti-DPI → Psiphon Chain (PattNG)** (`Worker → Psiphon` by default for a clean Psiphon exit IP through your Cloudflare Worker, or `Psiphon → Worker` to dial your Worker through Psiphon). Allow **5–30 seconds** on initial connect for the Psiphon sidecar handshake; standard `/pattng/xray`, `/pattng/anti-dpi`, `/pattng/sni-spoof`, and all `v2rayNG` / `Sing-box` / `Clash` subscriptions remain unaffected and instant-connect.
 
 Compared to standard v2rayNG profiles, the PattNG profile targets **Xray-core v26.09** (`patterniha/AndroidLibXrayLite`): it emits flat outbound `settings` (`address`, `port`, `id`/`password`, without legacy `vnext`/`servers`), `wsSettings.host`, omits removed `tlsSettings.allowInsecure`, converts `Fragment` to `streamSettings.finalmask.tcp` (`type: "fragment"` with `delay`) and WARP `Noise` to `streamSettings.finalmask.udp` (`type: "noise"`) with `remoteDNS: ["1.1.1.1", "8.8.8.8"]` (no legacy `fragment`/`noise` freedom outbounds), uses clean `direct`/`block` outbounds with `policy.levels["12"]`, emits a single `socks` inbound without a hardcoded `tun` inbound (so PattNG injects `tun` with the device's real VPN MTU), adds the `dns-out` outbound (`userLevel: 12`), sets `dns.tag = "dns-module"` with bootstrap `hosts`, `domestic-dns` before `remoteDns`, and `disableFallbackIfMatch: true`, omits the top-level `fakedns` block (keeping `'fakedns'` inside `dns.servers` when FakeDNS is enabled), prepends routing rules for `tun`/`socks` port 53 → `dns-out`, conditional `domestic-dns` → `direct`, `dns-module` → proxy/balancer, and `bittorrent` → `direct`, and expands direct geo rules to include `geosite:category-ir` (with `domain:ir` + `geoip:ir`), `geosite:private` (with `geoip:private`), and `geosite:category-ru` (with `geoip:ru`).
 

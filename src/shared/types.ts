@@ -19,6 +19,30 @@ export type SubscriptionCore = 'normal' | 'xray' | 'singbox' | 'clash' | 'anti-d
 export type XrayRoutingProfile = 'standard' | 'pattng';
 export type WarpOutputCore = 'xray' | 'singbox' | 'clash' | 'wg' | 'amnezia';
 export type AntiSanctionMode = 'direct-dns' | 'proxy';
+export type PsiphonChainDirection = 'worker-to-psiphon' | 'psiphon-to-worker';
+export type PsiphonMode = 'auto' | 'cdn' | 'direct';
+export type PsiphonTactics = 'auto' | 'off' | 'on';
+export type PsiphonCdnSet =
+  | 'cloudflare'
+  | 'fastly'
+  | 'cloudfront'
+  | 'psiphon-akamai'
+  | 'psiphon-bunny'
+  | 'vercel'
+  | 'github'
+  | 'curated-fronting'
+  | 'legacy-android-overrides';
+
+export interface PsiphonConfig {
+  chainDirection: PsiphonChainDirection;
+  region: string;
+  mode: PsiphonMode;
+  cdnSets: PsiphonCdnSet[];
+  cdnIps: string;
+  cdnSni: string;
+  tactics: PsiphonTactics;
+  useBundledList: boolean;
+}
 
 export interface Env {
   PANEL_KV?: KVNamespace;
@@ -183,6 +207,7 @@ export interface PanelSettings {
   antiDpiTls: AntiDpiTlsConfig;
   finalMask: FinalMaskConfig;
   dialMode: DialModeConfig;
+  psiphon: PsiphonConfig;
   fragment: FragmentConfig;
   noise: NoiseConfig;
   mux: MuxConfig;
@@ -255,6 +280,9 @@ export interface SubscriptionUrls {
   pattngXray: string;
   pattngAntiDpi: string;
   pattngSniSpoof: string;
+  pattngPsiphonXray: string;
+  pattngPsiphonAntiDpi: string;
+  pattngPsiphonSniSpoof: string;
   pattngWarp: string;
   warpXray: string;
   warpSingbox: string;

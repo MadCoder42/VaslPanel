@@ -172,6 +172,9 @@ Returns all computed subscription and service URLs (`SubscriptionUrls`) for the 
     "pattngXray": "https://cdn.example.com/sub/pattng/xray",
     "pattngAntiDpi": "https://cdn.example.com/sub/pattng/anti-dpi",
     "pattngSniSpoof": "https://cdn.example.com/sub/pattng/sni-spoof",
+    "pattngPsiphonXray": "https://cdn.example.com/sub/pattng/psiphon-xray",
+    "pattngPsiphonAntiDpi": "https://cdn.example.com/sub/pattng/psiphon-anti-dpi",
+    "pattngPsiphonSniSpoof": "https://cdn.example.com/sub/pattng/psiphon-sni-spoof",
     "pattngWarp": "https://cdn.example.com/sub/pattng/warp",
     "warpXray": "https://cdn.example.com/sub/warp?core=xray",
     "warpSingbox": "https://cdn.example.com/sub/warp?core=singbox",
@@ -211,6 +214,9 @@ Inspects the incoming `User-Agent` header to automatically return the ideal form
 | `GET /<subPath>/pattng/xray` | `xray` (`profile: 'pattng'`) | PattNG-tuned Xray-core JSON configuration (`(PattNG)` remarks) using the PattNG routing/DNS profile (single `socks` inbound, `dns-out`, `dns-module`, `disableFallbackIfMatch: true`, no top-level `fakedns`). |
 | `GET /<subPath>/pattng/anti-dpi` | `anti-dpi` (`profile: 'pattng'`) | PattNG-tuned Xray-core JSON configuration (`(PattNG Anti-DPI)` remarks) combining Anti-DPI settings (`finalmask`, `fragment`, `unsafe` FP, `cipherSuites`, `noise`, `mux`) with the PattNG routing/DNS profile. |
 | `GET /<subPath>/pattng/sni-spoof` | `sni-spoof` (`profile: 'pattng'`) | PattNG-tuned Xray-core JSON configuration (`(PattNG SNI-Spoof)` remarks) combining `sockopt.dialMode` with the PattNG routing/DNS profile. Independent of Anti-DPI. |
+| `GET /<subPath>/pattng/psiphon-xray` | `xray` (`profile: 'pattng', psiphon: true`) | PattNG Xray-core JSON (`(PattNG Psiphon)` remarks) chaining Worker nodes with PattNG's Aether + Psiphon sidecar (`aetherCommand`, `psiphon` SOCKS5 outbound on `127.0.0.1:10819`) in either `worker-to-psiphon` (default, with `secondary-socks:10822` + `--upstream`) or `psiphon-to-worker` (`dialerProxy: "psiphon"`). Ignores `chainProxyUri`. |
+| `GET /<subPath>/pattng/psiphon-anti-dpi` | `anti-dpi` (`profile: 'pattng', psiphon: true`) | PattNG Psiphon chained JSON (`(PattNG Psiphon Anti-DPI)` remarks) combining Anti-DPI (`finalmask`, `fragment`, `unsafe` FP, `cipherSuites`, `noise`, `mux`) with `aetherCommand` Psiphon chaining. |
+| `GET /<subPath>/pattng/psiphon-sni-spoof` | `sni-spoof` (`profile: 'pattng', psiphon: true`) | PattNG Psiphon chained JSON (`(PattNG Psiphon SNI-Spoof)` remarks) combining `sockopt.dialMode` with `aetherCommand` Psiphon chaining. Independent of Anti-DPI. |
 | `GET /<subPath>/pattng/warp` | `warp` (`profile: 'pattng'`) | PattNG-tuned Xray-core WARP / WoW JSON configuration (`(PattNG)` remarks) with `dns-out` and the PattNG routing/DNS profile. |
 | `GET /<subPath>/singbox` | `singbox` | Full Sing-box JSON profile (DNS, FakeDNS, geo/custom routing, VLESS/Trojan outbounds, optional Chain Proxy). |
 | `GET /<subPath>/clash` | `clash` | Mihomo (Clash Meta) YAML profile with proxy groups (`Auto`, `Select`), rules, and DNS settings. |
@@ -228,6 +234,7 @@ Any unknown `/<subPath>/pattng/*` path returns `404`.
 | **DNS Outbound** | None | Appends `{ tag: "dns-out", protocol: "dns", settings: { userLevel: 12 } }` |
 | **Prepended Routing Rules** | Panel rules only | 1) `inboundTag: ["tun", "socks"]`, `port: "53"` → `dns-out`<br>2) Conditional `inboundTag: ["domestic-dns"]` → `direct` (when Anti-Sanction `direct-dns` or bypass domains are active)<br>3) `inboundTag: ["dns-module"]` → proxy/balancer<br>4) `protocol: ["bittorrent"]` → `direct` |
 | **Direct Geo Rules** | `domain:ir` + `geoip:ir`, `geoip:private` | Adds `geosite:category-ir` (with `domain:ir` + `geoip:ir`) and `geosite:private` (with `geoip:private`) |
+| **Psiphon Chaining (`/pattng/psiphon-*`)** | Never emitted on standard v2rayNG | Emits top-level `aetherCommand` + `psiphon` SOCKS5 outbound (`127.0.0.1:10819`). In `worker-to-psiphon` (default): adds `secondary-socks` (`127.0.0.1:10822`), Rule 0 `secondary-socks` → Worker (`proxy` / `best-ping`), `dns-module` → Worker, catch-all → `psiphon`, and `--upstream socks5://127.0.0.1:10822`. In `psiphon-to-worker`: omits `secondary-socks` and `--upstream`, and sets `sockopt.dialerProxy: "psiphon"` on Worker outbound(s). |
 
 ### Subscription Response Headers
 Generated subscriptions include standard client metadata headers derived from `PanelSettings`:

@@ -222,6 +222,51 @@ export const fa: Translations = {
   dpiDialModeHint:
     'یک مقدار تک‌خطی dialMode برای Xray (مثلاً Decoy222.auto.chatgpt.com، oob.0، oob.0,0، ttl.10).',
   dpiDialModePlaceholder: 'Decoy222.auto.chatgpt.com',
+  dpiPsiphonCard: 'زنجیره سایفون (PattNG)',
+  dpiPsiphonCardDesc:
+    'زنجیره‌سازی نودهای کلودفلر ورکر با ماژول داخلی Aether + Psiphon در PattNG برای اشتراک‌های اختصاصی /pattng/psiphon-*.',
+  dpiPsiphonInfoTitle: 'ویژگی اختصاصی PattNG (زمان اتصال اولیه ۵ تا ۳۰ ثانیه)',
+  dpiPsiphonInfoBody:
+    'این تنظیمات منحصراً روی اشتراک‌های PattNG Psiphon (/pattng/psiphon-xray، /pattng/psiphon-anti-dpi و /pattng/psiphon-sni-spoof) اعمال می‌شوند و سایر لینک‌های PattNG، v2rayNG، Sing-box و Clash بدون تغییر باقی می‌مانند. اتصال اولیه سایفون معمولاً ۵ تا ۳۰ ثانیه زمان می‌برد.',
+  dpiPsiphonChainDirection: 'جهت زنجیره (Chain Direction)',
+  dpiPsiphonChainDirectionHint:
+    'در حالت Worker → Psiphon ترافیک ابتدا از کلودفلر عبور می‌کند؛ در حالت Psiphon → Worker اتصال به ورکر از داخل سایفون برقرار می‌شود.',
+  dpiPsiphonDirWorkerToPsiphon: 'Worker → Psiphon (پیش‌فرض — ورود از کلودفلر، خروج از سایفون)',
+  dpiPsiphonDirPsiphonToWorker: 'Psiphon → Worker (ورود از سایفون، خروج از کلودفلر ورکر)',
+  dpiPsiphonMode: 'حالت اتصال (Mode)',
+  dpiPsiphonModeHint:
+    'حالت Auto هر دو روش CDN و مستقیم را امتحان می‌کند؛ CDN اتصال را از طریق CDN اجباری می‌کند و Direct بدون CDN متصل می‌شود.',
+  dpiPsiphonModeAuto: 'خودکار — auto (CDN و مستقیم)',
+  dpiPsiphonModeCdn: 'فقط CDN — cdn',
+  dpiPsiphonModeDirect: 'فقط مستقیم — direct (بدون CDN)',
+  dpiPsiphonRegionPreset: 'کشور خروجی (پیش‌تنظیم)',
+  dpiPsiphonRegionPresetHint: 'حالت خودکار (بهترین سرور) یا کشور مقصد خروج سایفون را انتخاب کنید.',
+  dpiPsiphonRegionAuto: 'خودکار (بهترین عملکرد)',
+  dpiPsiphonRegionCustomOption: 'کد کشور سفارشی',
+  dpiPsiphonRegionCustomLabel: 'کد کشور سفارشی (۲ حرفی ISO)',
+  dpiPsiphonRegionPlaceholder: 'DE, NL, US (خالی برای خودکار)',
+  dpiPsiphonRegionHint:
+    'کد ۲ حرفی اختیاری کشور با حروف بزرگ انگلیسی (مثلاً DE، NL، US، GB، JP). برای انتخاب خودکار خالی بگذارید.',
+  dpiPsiphonTactics: 'تاکتیک‌های سایفون (Tactics)',
+  dpiPsiphonTacticsHint:
+    'نحوه استفاده از تاکتیک‌های اتصال ارائه‌شده توسط سرور سایفون (--psiphon-tactics) را تعیین می‌کند.',
+  dpiPsiphonTacticsAuto: 'خودکار — auto (پیش‌فرض سایفون)',
+  dpiPsiphonTacticsOff: 'غیرفعال — off (0)',
+  dpiPsiphonTacticsOn: 'فعال — on (1)',
+  dpiPsiphonCdnSets: 'مجموعه‌های CDN (CDN Sets)',
+  dpiPsiphonCdnSetsHint:
+    'یک یا چند مجموعه CDN داخلی PattNG را انتخاب کنید یا برای حالت پیش‌فرض بدون انتخاب بگذارید. در حالت direct غیرفعال است.',
+  dpiPsiphonCdnIps: 'آی‌پی‌های سفارشی CDN',
+  dpiPsiphonCdnIpsPlaceholder: '104.16.132.229,172.67.70.10',
+  dpiPsiphonCdnIpsHint:
+    'آدرس‌های IPv4/IPv6 اختیاری جداشده با کاما برای CDN Fronting (در حالت direct غیرفعال است).',
+  dpiPsiphonCdnSni: 'SNI سفارشی CDN',
+  dpiPsiphonCdnSniPlaceholder: 'cdn.example.com',
+  dpiPsiphonCdnSniHint:
+    'دامنه اختیاری TLS SNI برای آی‌پی‌های سفارشی CDN (نیازمند وارد کردن آی‌پی CDN و حالت غیر direct).',
+  dpiPsiphonBundledList: 'استفاده از لیست سرورهای داخلی (Bundled List)',
+  dpiPsiphonBundledListDesc:
+    'با ارسال گزینه --psiphon-server-entries shipped-list به سایفون کمک می‌کند سریع‌تر با لیست سرورهای داخلی PattNG متصل شود.',
 
   // WARP & WARP Pro Page
   warpTitle: 'وارپ، WoW و وارپ پرو (AmneziaWG)',
@@ -353,6 +398,15 @@ export const fa: Translations = {
     'اشتراک اختصاصی Xray ویژه PattNG با sockopt dialMode (جعل SNI)، مستقل از Anti-DPI.',
   subPattngWarpName: 'PattNG WARP',
   subPattngWarpDesc: 'خروجی JSON وارپ و WoW برای Xray با پروفایل مسیریابی PattNG.',
+  subPattngPsiphonXrayName: 'PattNG Psiphon Xray',
+  subPattngPsiphonXrayDesc:
+    'کانفیگ Xray ویژه PattNG با زنجیره Aether + Psiphon (aetherCommand) بر اساس تنظیمات زنجیره سایفون.',
+  subPattngPsiphonAntiDpiName: 'PattNG Psiphon Anti-DPI',
+  subPattngPsiphonAntiDpiDesc:
+    'زنجیره سایفون ویژه PattNG همراه با Fragment، finalMask، فینگرپرینت unsafe، Cipher Suites، Noise و Mux.',
+  subPattngPsiphonSniSpoofName: 'PattNG Psiphon SNI-Spoof',
+  subPattngPsiphonSniSpoofDesc:
+    'زنجیره سایفون ویژه PattNG همراه با sockopt dialMode (جعل SNI)، مستقل از Anti-DPI.',
   subAutoName: 'لینک هوشمند خودکار (Auto-Detect)',
   subAutoDesc: 'تشخیص خودکار نوع برنامه (Clash، Sing-box، v2rayNG، Hiddify) از روی User-Agent.',
   subNormalName: 'لینک استاندارد Base64',

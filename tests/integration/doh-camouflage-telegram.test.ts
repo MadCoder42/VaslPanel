@@ -284,6 +284,9 @@ describe('Private DoH, Camouflage Fallback, Panel Serving & Telegram Webhook', (
       expect(subPayload.text).toContain('https://edge.vasl.test/sub/pattng/xray');
       expect(subPayload.text).toContain('https://edge.vasl.test/sub/pattng/anti-dpi');
       expect(subPayload.text).toContain('https://edge.vasl.test/sub/pattng/sni-spoof');
+      expect(subPayload.text).toContain('https://edge.vasl.test/sub/pattng/psiphon-xray');
+      expect(subPayload.text).toContain('https://edge.vasl.test/sub/pattng/psiphon-anti-dpi');
+      expect(subPayload.text).toContain('https://edge.vasl.test/sub/pattng/psiphon-sni-spoof');
       expect(subPayload.text).not.toContain('/sub/fragment');
       expect(subPayload.text).toContain('https://edge.vasl.test/dns-query');
 

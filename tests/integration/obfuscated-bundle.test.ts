@@ -44,6 +44,9 @@ const FORBIDDEN_PLAINTEXT_SIGNATURES = [
   'sni-spoof',
   'semi-python-ciphersuites',
   'real-firefox-ciphersuites',
+  'psiphon',
+  'aether',
+  'aethercommand',
   '_0x',
 ];
 
@@ -201,6 +204,71 @@ describe('Obfuscated Production Bundles (Worker & Pages)', () => {
     expect(pattngSpoofProxy.streamSettings.sockopt.dialMode).toBe(DIAL_MODE_PRESETS[2].value);
     expect(pattngSpoofProxy.streamSettings.finalmask).toBeUndefined();
     expect(pattngSpoofProxy.streamSettings.tlsSettings.cipherSuites).toBeUndefined();
+
+    // Runtime check for obfuscated PattNG Psiphon subscription routing
+    const pattngPsiphonXrayRes = await mod.default.fetch(
+      new Request('https://bundle.vasl.test/sub/pattng/psiphon-xray'),
+      env,
+      mockCtx,
+    );
+    expect(pattngPsiphonXrayRes.status).toBe(200);
+    const pattngPsiphonXrayJson = (await pattngPsiphonXrayRes.json()) as Record<string, any>[];
+    expect(Array.isArray(pattngPsiphonXrayJson)).toBe(true);
+    expect(pattngPsiphonXrayJson[0].remarks).toContain(' (PattNG Psiphon)');
+    expect(pattngPsiphonXrayJson[0].aetherCommand).toContain(
+      'aether --bind 127.0.0.1:10819 --psiphon-only',
+    );
+    expect(pattngPsiphonXrayJson[0].aetherCommand).toContain('--upstream socks5://127.0.0.1:10822');
+    expect(pattngPsiphonXrayJson[0].inbounds.some((i: any) => i.tag === 'secondary-socks')).toBe(true);
+    const psiphonOut = pattngPsiphonXrayJson[0].outbounds.find((o: any) => o.tag === 'psiphon');
+    expect(psiphonOut).toEqual({
+      tag: 'psiphon',
+      protocol: 'socks',
+      settings: { address: '127.0.0.1', port: 10819 },
+    });
+
+    const pattngPsiphonAntiDpiRes = await mod.default.fetch(
+      new Request('https://bundle.vasl.test/sub/pattng/psiphon-anti-dpi'),
+      env,
+      mockCtx,
+    );
+    expect(pattngPsiphonAntiDpiRes.status).toBe(200);
+    const pattngPsiphonAntiDpiJson = (await pattngPsiphonAntiDpiRes.json()) as Record<string, any>[];
+    expect(pattngPsiphonAntiDpiJson[0].remarks).toContain(' (PattNG Psiphon Anti-DPI)');
+    expect(pattngPsiphonAntiDpiJson[0].aetherCommand).toContain(
+      'aether --bind 127.0.0.1:10819 --psiphon-only',
+    );
+    const psiphonAntiDpiProxy = pattngPsiphonAntiDpiJson[0].outbounds.find(
+      (o: any) => o.tag === 'proxy',
+    );
+    expect(psiphonAntiDpiProxy.streamSettings.finalmask).toEqual(
+      JSON.parse(FINAL_MASK_PRESETS[0].value),
+    );
+    expect(psiphonAntiDpiProxy.streamSettings.tlsSettings.fingerprint).toBe('unsafe');
+    expect(psiphonAntiDpiProxy.streamSettings.tlsSettings.cipherSuites).toBe(
+      CIPHER_SUITES_PRESETS[0].value,
+    );
+
+    const pattngPsiphonSniSpoofRes = await mod.default.fetch(
+      new Request('https://bundle.vasl.test/sub/pattng/psiphon-sni-spoof'),
+      env,
+      mockCtx,
+    );
+    expect(pattngPsiphonSniSpoofRes.status).toBe(200);
+    const pattngPsiphonSniSpoofJson = (await pattngPsiphonSniSpoofRes.json()) as Record<
+      string,
+      any
+    >[];
+    expect(pattngPsiphonSniSpoofJson[0].remarks).toContain(' (PattNG Psiphon SNI-Spoof)');
+    expect(pattngPsiphonSniSpoofJson[0].aetherCommand).toContain(
+      'aether --bind 127.0.0.1:10819 --psiphon-only',
+    );
+    const psiphonSpoofProxy = pattngPsiphonSniSpoofJson[0].outbounds.find(
+      (o: any) => o.tag === 'proxy',
+    );
+    expect(psiphonSpoofProxy.streamSettings.sockopt.dialMode).toBe(DIAL_MODE_PRESETS[2].value);
+    expect(psiphonSpoofProxy.streamSettings.finalmask).toBeUndefined();
+    expect(psiphonSpoofProxy.streamSettings.tlsSettings.cipherSuites).toBeUndefined();
   });
 
   it('verifies dist/pages/_worker.js exists, meets size budgets, preserves ESM & cloudflare:sockets, and runs cleanly', async () => {

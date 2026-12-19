@@ -110,6 +110,9 @@ export async function handleTelegramWebhook(
       `• PattNG Xray: <code>${urls.pattngXray}</code>\n` +
       `• PattNG Anti-DPI: <code>${urls.pattngAntiDpi}</code>\n` +
       `• PattNG SNI-Spoof: <code>${urls.pattngSniSpoof}</code>\n` +
+      `• PattNG Psiphon Xray: <code>${urls.pattngPsiphonXray}</code>\n` +
+      `• PattNG Psiphon Anti-DPI: <code>${urls.pattngPsiphonAntiDpi}</code>\n` +
+      `• PattNG Psiphon SNI-Spoof: <code>${urls.pattngPsiphonSniSpoof}</code>\n` +
       `• Sing-box: <code>${urls.singbox}</code>\n` +
       `• Clash (Mihomo): <code>${urls.clash}</code>\n` +
       `• Private DoH: <code>${urls.doh}</code>`;

@@ -1,13 +1,24 @@
 import { parseHostPort } from '../outbound/dialer';
+import {
+  PSIPHON_AETHER_PORT,
+  PSIPHON_CDN_SETS,
+  PSIPHON_MODES,
+  PSIPHON_SECONDARY_SOCKS_PORT,
+} from '../shared/constants';
 import { getEffectiveSanctionDomains } from '../shared/defaults';
 import type {
   ChainProxyParsed,
   PanelSettings,
+  PsiphonChainDirection,
+  PsiphonConfig,
   WarpAccount,
   XrayRoutingProfile,
 } from '../shared/types';
 import {
   isValidCipherSuites,
+  isValidDomain,
+  isValidIPv4,
+  isValidIPv6,
   normalizeCipherSuites,
   parseFinalMaskJson,
 } from '../shared/validators';
@@ -27,6 +38,94 @@ interface XrayAntiDpiRuntime {
   cipherSuites?: string;
   finalmask?: Record<string, unknown>;
   dialMode?: string;
+  psiphonDirection?: PsiphonChainDirection;
+  aetherCommand?: string;
+}
+
+export function buildPattngPsiphonCommand(psiphon: PsiphonConfig): string {
+  const mode = PSIPHON_MODES.includes(psiphon.mode) ? psiphon.mode : 'auto';
+  const args: string[] = [
+    'aether',
+    '--bind',
+    `127.0.0.1:${PSIPHON_AETHER_PORT}`,
+    '--psiphon-only',
+    '--psiphon-mode',
+    mode,
+  ];
+
+  if (mode !== 'direct') {
+    const rawIps = psiphon.cdnIps ?? '';
+    const cleanIps = Array.from(
+      new Set(
+        rawIps
+          .split(',')
+          .map((ip) => ip.trim())
+          .filter(
+            (ip) =>
+              Boolean(ip) &&
+              !ip.startsWith('-') &&
+              !/[\s"'`]/.test(ip) &&
+              (isValidIPv4(ip) || isValidIPv6(ip)),
+          ),
+      ),
+    );
+
+    if (cleanIps.length > 0) {
+      args.push('--psiphon-cdn-ips', cleanIps.join(','));
+
+      const cleanSni = (psiphon.cdnSni ?? '').trim();
+      if (
+        cleanSni &&
+        !cleanSni.startsWith('-') &&
+        !/[\s"'`]/.test(cleanSni) &&
+        isValidDomain(cleanSni)
+      ) {
+        args.push('--psiphon-cdn-sni', cleanSni);
+      }
+    }
+
+    const selectedSets = new Set<string>(Array.isArray(psiphon.cdnSets) ? psiphon.cdnSets : []);
+    const orderedCdnSets = PSIPHON_CDN_SETS.map((item) => item.id).filter((id) =>
+      selectedSets.has(id),
+    );
+    if (orderedCdnSets.length > 0) {
+      args.push('--psiphon-cdn-sets', orderedCdnSets.join(','));
+    }
+  }
+
+  const region = (psiphon.region ?? '').trim().toUpperCase();
+  if (/^[A-Z]{2}$/.test(region)) {
+    args.push('--psiphon-region', region);
+  }
+
+  if (psiphon.tactics === 'off') {
+    args.push('--psiphon-tactics', '0');
+  } else if (psiphon.tactics === 'on') {
+    args.push('--psiphon-tactics', '1');
+  }
+
+  if (psiphon.useBundledList !== false) {
+    args.push('--psiphon-server-entries', 'shipped-list');
+  }
+
+  const direction: PsiphonChainDirection =
+    psiphon.chainDirection === 'psiphon-to-worker' ? 'psiphon-to-worker' : 'worker-to-psiphon';
+  if (direction === 'worker-to-psiphon') {
+    args.push('--upstream', `socks5://127.0.0.1:${PSIPHON_SECONDARY_SOCKS_PORT}`);
+  }
+
+  return args.join(' ');
+}
+
+function buildPsiphonOutbound(): Record<string, unknown> {
+  return {
+    tag: 'psiphon',
+    protocol: 'socks',
+    settings: {
+      address: '127.0.0.1',
+      port: PSIPHON_AETHER_PORT,
+    },
+  };
 }
 
 const DOH_BOOTSTRAP_HOSTS: Record<string, string[]> = {
@@ -213,13 +312,14 @@ function buildXrayDns(
 function buildXrayInbounds(
   settings: PanelSettings,
   profile: XrayRoutingProfile = 'standard',
+  psiphonDirection?: PsiphonChainDirection,
 ): unknown[] {
   const destOverride = settings.dns.fakeDns
     ? ['http', 'tls', 'quic', 'fakedns']
     : ['http', 'tls', 'quic'];
 
   if (profile === 'pattng') {
-    return [
+    const inbounds: unknown[] = [
       {
         tag: 'socks',
         port: 10808,
@@ -233,6 +333,18 @@ function buildXrayInbounds(
         },
       },
     ];
+
+    if (psiphonDirection === 'worker-to-psiphon') {
+      inbounds.push({
+        tag: 'secondary-socks',
+        port: PSIPHON_SECONDARY_SOCKS_PORT,
+        listen: '127.0.0.1',
+        protocol: 'mixed',
+        settings: { udp: true },
+      });
+    }
+
+    return inbounds;
   }
 
   return [
@@ -267,13 +379,25 @@ function buildXrayRoutingRules(
   proxyTarget: { outboundTag?: string; balancerTag?: string },
   profile: XrayRoutingProfile = 'standard',
   hasDomesticDns = false,
+  options?: {
+    dnsTarget?: { outboundTag?: string; balancerTag?: string };
+    secondarySocksTarget?: { outboundTag?: string; balancerTag?: string };
+  },
 ): unknown[] {
   const rules: unknown[] = [];
   const r = settings.routing;
+  const dnsTarget = options?.dnsTarget ?? proxyTarget;
 
   const sanctionDomains = getEffectiveSanctionDomains(settings);
 
   if (profile === 'pattng') {
+    if (options?.secondarySocksTarget) {
+      rules.push({
+        type: 'field',
+        inboundTag: ['secondary-socks'],
+        ...options.secondarySocksTarget,
+      });
+    }
     rules.push({
       type: 'field',
       inboundTag: ['tun', 'socks'],
@@ -290,7 +414,7 @@ function buildXrayRoutingRules(
     rules.push({
       type: 'field',
       inboundTag: ['dns-module'],
-      ...proxyTarget,
+      ...dnsTarget,
     });
     rules.push({
       type: 'field',
@@ -797,9 +921,12 @@ function buildSingleNodeXrayConfig(
   runtime: XrayAntiDpiRuntime,
   profile: XrayRoutingProfile = 'standard',
 ): Record<string, unknown> {
+  const psiphonDirection = profile === 'pattng' ? runtime.psiphonDirection : undefined;
   const dialerTag =
     profile === 'pattng'
-      ? undefined
+      ? psiphonDirection === 'psiphon-to-worker'
+        ? 'psiphon'
+        : undefined
       : runtime.useFragment
         ? 'fragment'
         : runtime.useNoise
@@ -807,27 +934,46 @@ function buildSingleNodeXrayConfig(
           : undefined;
   const outbounds: Record<string, unknown>[] = [];
 
-  if (chain) {
-    outbounds.push(buildXrayChainOutbound(chain, 'proxy', profile));
+  if (psiphonDirection === 'worker-to-psiphon') {
+    outbounds.push(buildPsiphonOutbound());
+    outbounds.push(buildXrayProxyOutbound(node, settings, 'proxy', runtime, dialerTag, profile));
+  } else if (psiphonDirection === 'psiphon-to-worker') {
+    outbounds.push(buildXrayProxyOutbound(node, settings, 'proxy', runtime, dialerTag, profile));
+    outbounds.push(buildPsiphonOutbound());
+  } else {
+    if (chain) {
+      outbounds.push(buildXrayChainOutbound(chain, 'proxy', profile));
+    }
+    outbounds.push(buildXrayProxyOutbound(node, settings, 'proxy', runtime, dialerTag, profile));
   }
-  outbounds.push(buildXrayProxyOutbound(node, settings, 'proxy', runtime, dialerTag, profile));
   outbounds.push(
     ...buildAuxiliaryOutbounds(settings, runtime.useFragment, runtime.useNoise, profile),
   );
 
-  const proxyTarget = chain ? { outboundTag: 'chain' } : { outboundTag: 'proxy' };
+  const workerTarget = { outboundTag: 'proxy' };
+  const proxyTarget =
+    psiphonDirection === 'worker-to-psiphon'
+      ? { outboundTag: 'psiphon' }
+      : chain
+        ? { outboundTag: 'chain' }
+        : workerTarget;
+  const routingOptions =
+    psiphonDirection === 'worker-to-psiphon'
+      ? { dnsTarget: workerTarget, secondarySocksTarget: workerTarget }
+      : undefined;
   const { dns, hasDomesticDns } = buildXrayDns(settings, profile);
 
   const config: Record<string, unknown> = {
     remarks: `${node.label}${runtime.remarkSuffix}`,
     log: { loglevel: 'warning' },
     ...(profile === 'pattng' ? { policy: PATTNG_POLICY } : {}),
+    ...(runtime.aetherCommand ? { aetherCommand: runtime.aetherCommand } : {}),
     dns,
-    inbounds: buildXrayInbounds(settings, profile),
+    inbounds: buildXrayInbounds(settings, profile, psiphonDirection),
     outbounds,
     routing: {
       domainStrategy: 'IPIfNonMatch',
-      rules: buildXrayRoutingRules(settings, proxyTarget, profile, hasDomesticDns),
+      rules: buildXrayRoutingRules(settings, proxyTarget, profile, hasDomesticDns, routingOptions),
     },
   };
 
@@ -844,20 +990,39 @@ function buildBestPingXrayConfig(
   runtime: XrayAntiDpiRuntime,
   profile: XrayRoutingProfile = 'standard',
 ): Record<string, unknown> {
+  const psiphonDirection = profile === 'pattng' ? runtime.psiphonDirection : undefined;
   const dialerTag =
     profile === 'pattng'
-      ? undefined
+      ? psiphonDirection === 'psiphon-to-worker'
+        ? 'psiphon'
+        : undefined
       : runtime.useFragment
         ? 'fragment'
         : runtime.useNoise
           ? 'noise'
           : undefined;
-  const outbounds: Record<string, unknown>[] = endpoints.map((node) =>
+  const workerOutbounds: Record<string, unknown>[] = endpoints.map((node) =>
     buildXrayProxyOutbound(node, settings, node.id, runtime, dialerTag, profile),
   );
+  const outbounds: Record<string, unknown>[] = [];
+  if (psiphonDirection === 'worker-to-psiphon') {
+    outbounds.push(buildPsiphonOutbound(), ...workerOutbounds);
+  } else if (psiphonDirection === 'psiphon-to-worker') {
+    outbounds.push(...workerOutbounds, buildPsiphonOutbound());
+  } else {
+    outbounds.push(...workerOutbounds);
+  }
   outbounds.push(
     ...buildAuxiliaryOutbounds(settings, runtime.useFragment, runtime.useNoise, profile),
   );
+
+  const workerTarget = { balancerTag: 'best-ping' };
+  const proxyTarget =
+    psiphonDirection === 'worker-to-psiphon' ? { outboundTag: 'psiphon' } : workerTarget;
+  const routingOptions =
+    psiphonDirection === 'worker-to-psiphon'
+      ? { dnsTarget: workerTarget, secondarySocksTarget: workerTarget }
+      : undefined;
 
   const { dns, hasDomesticDns } = buildXrayDns(settings, profile);
 
@@ -865,8 +1030,9 @@ function buildBestPingXrayConfig(
     remarks: `${settings.profileTitle} | Best Ping${runtime.remarkSuffix}`,
     log: { loglevel: 'warning' },
     ...(profile === 'pattng' ? { policy: PATTNG_POLICY } : {}),
+    ...(runtime.aetherCommand ? { aetherCommand: runtime.aetherCommand } : {}),
     dns,
-    inbounds: buildXrayInbounds(settings, profile),
+    inbounds: buildXrayInbounds(settings, profile, psiphonDirection),
     outbounds,
     routing: {
       domainStrategy: 'IPIfNonMatch',
@@ -877,12 +1043,7 @@ function buildBestPingXrayConfig(
           strategy: { type: 'leastPing' },
         },
       ],
-      rules: buildXrayRoutingRules(
-        settings,
-        { balancerTag: 'best-ping' },
-        profile,
-        hasDomesticDns,
-      ),
+      rules: buildXrayRoutingRules(settings, proxyTarget, profile, hasDomesticDns, routingOptions),
     },
     observatory: {
       subjectSelector: ['proxy-'],
@@ -902,12 +1063,24 @@ function buildBestPingXrayConfig(
 export function generateXrayConfigs(
   settings: PanelSettings,
   host: string,
-  options?: { antiDpi?: boolean; sniSpoof?: boolean; profile?: XrayRoutingProfile },
+  options?: {
+    antiDpi?: boolean;
+    sniSpoof?: boolean;
+    profile?: XrayRoutingProfile;
+    psiphon?: boolean;
+  },
 ): Record<string, unknown>[] {
   const allEndpoints = buildNodeEndpoints(settings, host);
   const isAntiDpi = Boolean(options?.antiDpi);
   const isSniSpoof = Boolean(options?.sniSpoof);
   const profile: XrayRoutingProfile = options?.profile === 'pattng' ? 'pattng' : 'standard';
+  const isPsiphon = profile === 'pattng' && Boolean(options?.psiphon);
+  const psiphonDirection: PsiphonChainDirection | undefined = isPsiphon
+    ? settings.psiphon.chainDirection === 'psiphon-to-worker'
+      ? 'psiphon-to-worker'
+      : 'worker-to-psiphon'
+    : undefined;
+  const aetherCommand = isPsiphon ? buildPattngPsiphonCommand(settings.psiphon) : undefined;
   const explicitFinalmask =
     isAntiDpi && settings.finalMask.enabled
       ? (parseFinalMaskJson(settings.finalMask.rawJson) ?? undefined)
@@ -946,11 +1119,17 @@ export function generateXrayConfigs(
       : undefined;
   const remarkSuffix =
     profile === 'pattng'
-      ? isSniSpoof
-        ? ' (PattNG SNI-Spoof)'
-        : isAntiDpi
-          ? ' (PattNG Anti-DPI)'
-          : ' (PattNG)'
+      ? isPsiphon
+        ? isSniSpoof
+          ? ' (PattNG Psiphon SNI-Spoof)'
+          : isAntiDpi
+            ? ' (PattNG Psiphon Anti-DPI)'
+            : ' (PattNG Psiphon)'
+        : isSniSpoof
+          ? ' (PattNG SNI-Spoof)'
+          : isAntiDpi
+            ? ' (PattNG Anti-DPI)'
+            : ' (PattNG)'
       : isSniSpoof
         ? ' (SNI-Spoof)'
         : isAntiDpi
@@ -965,6 +1144,8 @@ export function generateXrayConfigs(
     cipherSuites,
     finalmask,
     dialMode,
+    psiphonDirection,
+    aetherCommand,
   };
 
   const requiresTls =
@@ -974,7 +1155,7 @@ export function generateXrayConfigs(
   const tlsEndpoints = requiresTls ? allEndpoints.filter((node) => node.tls) : allEndpoints;
   const endpoints = tlsEndpoints.length > 0 ? tlsEndpoints : allEndpoints;
 
-  const chain = parseChainProxyUri(settings.chainProxyUri);
+  const chain = isPsiphon ? null : parseChainProxyUri(settings.chainProxyUri);
   const configs: Record<string, unknown>[] = endpoints.map((node) =>
     buildSingleNodeXrayConfig(node, settings, chain, runtime, profile),
   );

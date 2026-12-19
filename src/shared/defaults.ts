@@ -91,6 +91,16 @@ export function createDefaultSettings(
       enabled: true,
       mode: 'Decoy222.auto.chatgpt.com',
     },
+    psiphon: {
+      chainDirection: 'worker-to-psiphon',
+      region: '',
+      mode: 'auto',
+      cdnSets: [],
+      cdnIps: '',
+      cdnSni: '',
+      tactics: 'auto',
+      useBundledList: true,
+    },
     fragment: {
       enabled: true,
       packets: 'tlshello',
@@ -185,6 +195,13 @@ export function mergeSettings(
     dialMode: {
       ...base.dialMode,
       ...(patch.dialMode ?? {}),
+    },
+    psiphon: {
+      ...base.psiphon,
+      ...(patch.psiphon ?? {}),
+      cdnSets: Array.isArray(patch.psiphon?.cdnSets)
+        ? [...patch.psiphon.cdnSets]
+        : [...(base.psiphon?.cdnSets ?? [])],
     },
     fragment: {
       ...base.fragment,

@@ -1,4 +1,13 @@
-import { ANTI_DPI_FINGERPRINTS, FINGERPRINTS, NON_TLS_PORTS, TLS_PORTS } from './constants';
+import {
+  ANTI_DPI_FINGERPRINTS,
+  FINGERPRINTS,
+  NON_TLS_PORTS,
+  PSIPHON_CDN_SETS,
+  PSIPHON_CHAIN_DIRECTIONS,
+  PSIPHON_MODES,
+  PSIPHON_TACTICS,
+  TLS_PORTS,
+} from './constants';
 import type { PanelSettings } from './types';
 
 const UUID_REGEX =
@@ -227,6 +236,75 @@ export function validateSettings(settings: PanelSettings): Record<string, string
   if (settings.dialMode.enabled) {
     if (!settings.dialMode.mode.trim() || /[\r\n]/.test(settings.dialMode.mode)) {
       errors.dialMode = 'dialMode must be a non-empty single-line value (e.g., oob.0, ttl.10).';
+    }
+  }
+
+  const psiphon = settings.psiphon;
+  if (!PSIPHON_CHAIN_DIRECTIONS.includes(psiphon.chainDirection)) {
+    errors.psiphonChainDirection =
+      'Psiphon chain direction must be worker-to-psiphon or psiphon-to-worker.';
+  }
+
+  if (!PSIPHON_MODES.includes(psiphon.mode)) {
+    errors.psiphonMode = 'Psiphon mode must be auto, cdn, or direct.';
+  }
+
+  if (!PSIPHON_TACTICS.includes(psiphon.tactics)) {
+    errors.psiphonTactics = 'Psiphon tactics must be auto, off, or on.';
+  }
+
+  const trimmedRegion = (psiphon.region ?? '').trim();
+  if (trimmedRegion && !/^[A-Za-z]{2}$/.test(trimmedRegion)) {
+    errors.psiphonRegion = 'Psiphon region must be empty or a 2-letter ISO country code.';
+  }
+
+  const validCdnSets = new Set<string>(PSIPHON_CDN_SETS.map((item) => item.id));
+  if (
+    !Array.isArray(psiphon.cdnSets) ||
+    psiphon.cdnSets.some((item) => typeof item !== 'string' || !validCdnSets.has(item))
+  ) {
+    errors.psiphonCdnSets = 'Invalid Psiphon CDN set selected.';
+  }
+
+  const rawCdnIps = psiphon.cdnIps ?? '';
+  if (psiphon.mode !== 'direct' && rawCdnIps.trim()) {
+    if (/[\r\n"'`]/.test(rawCdnIps)) {
+      errors.psiphonCdnIps =
+        'Psiphon CDN IPs must be a comma-separated list of valid IPv4/IPv6 addresses without quotes or newlines.';
+    } else {
+      const entries = rawCdnIps
+        .split(',')
+        .map((entry) => entry.trim())
+        .filter(Boolean);
+      if (entries.length === 0) {
+        errors.psiphonCdnIps =
+          'Psiphon CDN IPs must be a comma-separated list of valid IPv4/IPv6 addresses.';
+      } else {
+        for (const entry of entries) {
+          if (
+            entry.startsWith('-') ||
+            /[\s"'`]/.test(entry) ||
+            (!isValidIPv4(entry) && !isValidIPv6(entry))
+          ) {
+            errors.psiphonCdnIps = `Invalid Psiphon CDN IP entry: ${entry}`;
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  const rawCdnSni = psiphon.cdnSni ?? '';
+  const trimmedCdnSni = rawCdnSni.trim();
+  if (psiphon.mode !== 'direct' && trimmedCdnSni) {
+    if (
+      /[\r\n"'`]/.test(rawCdnSni) ||
+      trimmedCdnSni.startsWith('-') ||
+      /[\s"'`]/.test(trimmedCdnSni) ||
+      !isValidDomain(trimmedCdnSni)
+    ) {
+      errors.psiphonCdnSni =
+        'Psiphon CDN SNI must be a valid domain name without spaces, quotes, or leading "-".';
     }
   }
 

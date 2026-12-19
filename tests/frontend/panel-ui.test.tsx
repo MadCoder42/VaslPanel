@@ -45,6 +45,9 @@ function makeSubs(): SubscriptionUrls {
     pattngXray: `${base}/pattng/xray`,
     pattngAntiDpi: `${base}/pattng/anti-dpi`,
     pattngSniSpoof: `${base}/pattng/sni-spoof`,
+    pattngPsiphonXray: `${base}/pattng/psiphon-xray`,
+    pattngPsiphonAntiDpi: `${base}/pattng/psiphon-anti-dpi`,
+    pattngPsiphonSniSpoof: `${base}/pattng/psiphon-sni-spoof`,
     pattngWarp: `${base}/pattng/warp`,
     warpXray: `${base}/warp?core=xray`,
     warpSingbox: `${base}/warp?core=singbox`,
@@ -437,7 +440,7 @@ describe('Vasl Panel Frontend UI (@testing-library/preact + jsdom)', () => {
     expect(screen.getByText('https://edge.vasl.test/sub')).toBeTruthy();
     expect(screen.getByText('https://edge.vasl.test/sub/normal')).toBeTruthy();
 
-    // All 4 PattNG URLs and badges
+    // All 7 PattNG URLs and badges (4 standard PattNG + 3 PattNG Psiphon)
     expect(screen.getByText('PATTNG XRAY')).toBeTruthy();
     expect(screen.getByText('https://edge.vasl.test/sub/pattng/xray')).toBeTruthy();
     expect(screen.getByText('PATTNG ANTI-DPI')).toBeTruthy();
@@ -446,6 +449,12 @@ describe('Vasl Panel Frontend UI (@testing-library/preact + jsdom)', () => {
     expect(screen.getByText('https://edge.vasl.test/sub/pattng/sni-spoof')).toBeTruthy();
     expect(screen.getByText('PATTNG WARP')).toBeTruthy();
     expect(screen.getByText('https://edge.vasl.test/sub/pattng/warp')).toBeTruthy();
+    expect(screen.getByText('PSIPHON XRAY')).toBeTruthy();
+    expect(screen.getByText('https://edge.vasl.test/sub/pattng/psiphon-xray')).toBeTruthy();
+    expect(screen.getByText('PSIPHON ANTI-DPI')).toBeTruthy();
+    expect(screen.getByText('https://edge.vasl.test/sub/pattng/psiphon-anti-dpi')).toBeTruthy();
+    expect(screen.getByText('PSIPHON SNI-SPOOF')).toBeTruthy();
+    expect(screen.getByText('https://edge.vasl.test/sub/pattng/psiphon-sni-spoof')).toBeTruthy();
 
     // All 4 standard v2rayNG URLs and badges
     expect(screen.getByText('XRAY')).toBeTruthy();
@@ -459,9 +468,12 @@ describe('Vasl Panel Frontend UI (@testing-library/preact + jsdom)', () => {
 
     // PattNG deep links point to v2rayng://install-config with encoded PattNG URL
     const pattngLinks = screen.getAllByRole('link', { name: 'PattNG' });
-    expect(pattngLinks).toHaveLength(4);
+    expect(pattngLinks).toHaveLength(7);
     expect(pattngLinks[0].getAttribute('href')).toBe(
       `v2rayng://install-config?url=${encodeURIComponent('https://edge.vasl.test/sub/pattng/xray')}`,
+    );
+    expect(pattngLinks[4].getAttribute('href')).toBe(
+      `v2rayng://install-config?url=${encodeURIComponent('https://edge.vasl.test/sub/pattng/psiphon-xray')}`,
     );
   });
 });

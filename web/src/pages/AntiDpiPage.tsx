@@ -3,18 +3,26 @@ import {
   DIAL_MODE_PRESETS,
   FINAL_MASK_PRESETS,
   FINGERPRINTS,
+  PSIPHON_CDN_SETS,
+  PSIPHON_REGION_PRESETS,
 } from '@shared/constants';
 import type {
   AntiDpiFingerprintType,
   NoiseApplyTo,
   NoiseType,
   PanelSettings,
+  PsiphonCdnSet,
+  PsiphonChainDirection,
+  PsiphonMode,
+  PsiphonTactics,
 } from '@shared/types';
 import { normalizeCipherSuites } from '@shared/validators';
 import {
   AlertTriangle,
   Braces,
   Fingerprint,
+  Globe,
+  Info,
   Layers,
   RadioTower,
   Shield,
@@ -116,6 +124,46 @@ export function AntiDpiPage({ settings, errors, onChange }: AntiDpiPageProps) {
   const updateDialMode = (patch: Partial<PanelSettings['dialMode']>) => {
     onChange({ dialMode: { ...settings.dialMode, ...patch } });
   };
+
+  const updatePsiphon = (patch: Partial<PanelSettings['psiphon']>) => {
+    onChange({ psiphon: { ...settings.psiphon, ...patch } });
+  };
+
+  const togglePsiphonCdnSet = (id: PsiphonCdnSet) => {
+    const currentSet = new Set(settings.psiphon.cdnSets);
+    if (currentSet.has(id)) {
+      currentSet.delete(id);
+    } else {
+      currentSet.add(id);
+    }
+    const next = PSIPHON_CDN_SETS.map((item) => item.id).filter((itemId) =>
+      currentSet.has(itemId),
+    );
+    updatePsiphon({ cdnSets: next });
+  };
+
+  const isPsiphonDirect = settings.psiphon.mode === 'direct';
+  const isPsiphonCdnSniDisabled = isPsiphonDirect || !settings.psiphon.cdnIps.trim();
+  const normalizedPsiphonRegion = settings.psiphon.region.trim().toUpperCase();
+  const hasAutoRegionPreset = PSIPHON_REGION_PRESETS.some((preset) => preset.code === '');
+  const isPresetPsiphonRegion =
+    normalizedPsiphonRegion === '' ||
+    PSIPHON_REGION_PRESETS.some((preset) => preset.code === normalizedPsiphonRegion);
+  const psiphonRegionOptions = [
+    ...(hasAutoRegionPreset ? [] : [{ value: '', label: t('dpiPsiphonRegionAuto') }]),
+    ...PSIPHON_REGION_PRESETS.map((preset) => ({
+      value: preset.code,
+      label: preset.code === '' ? t('dpiPsiphonRegionAuto') : preset.label,
+    })),
+    ...(!isPresetPsiphonRegion
+      ? [
+          {
+            value: '__custom__',
+            label: `${t('dpiPsiphonRegionCustomOption')} (${normalizedPsiphonRegion})`,
+          },
+        ]
+      : []),
+  ];
 
   const normalizedCurrentCipherSuites = normalizeCipherSuites(settings.antiDpiTls.cipherSuites);
   const canonicalCurrentFinalMask = toCanonicalJsonString(settings.finalMask.rawJson);
@@ -499,6 +547,151 @@ export function AntiDpiPage({ settings, errors, onChange }: AntiDpiPageProps) {
               <p class="text-xs text-slate-500 dark:text-slate-400">{t('dpiFinalMaskJsonHint')}</p>
             )}
           </div>
+        </div>
+      </Card>
+
+      {/* Psiphon Chain (PattNG) */}
+      <Card
+        title={t('dpiPsiphonCard')}
+        description={t('dpiPsiphonCardDesc')}
+        icon={<Globe class="h-5 w-5" />}
+      >
+        <div class="min-w-0 space-y-5">
+          <div class="flex items-start gap-3.5 rounded-2xl border border-brand-500/30 bg-brand-50/80 p-4 text-slate-800 shadow-sm dark:bg-brand-950/35 dark:text-slate-200">
+            <Info class="mt-0.5 h-5 w-5 shrink-0 text-brand-600 dark:text-brand-400" />
+            <div class="space-y-1">
+              <h3 class="text-sm font-bold text-slate-900 dark:text-white">
+                {t('dpiPsiphonInfoTitle')}
+              </h3>
+              <p class="text-xs leading-relaxed opacity-90">{t('dpiPsiphonInfoBody')}</p>
+            </div>
+          </div>
+
+          <div class="grid gap-5 md:grid-cols-2">
+            <SelectInput
+              label={t('dpiPsiphonChainDirection')}
+              value={settings.psiphon.chainDirection}
+              onChange={(chainDirection) =>
+                updatePsiphon({ chainDirection: chainDirection as PsiphonChainDirection })
+              }
+              hint={t('dpiPsiphonChainDirectionHint')}
+              error={errors.psiphonChainDirection}
+              options={[
+                { value: 'worker-to-psiphon', label: t('dpiPsiphonDirWorkerToPsiphon') },
+                { value: 'psiphon-to-worker', label: t('dpiPsiphonDirPsiphonToWorker') },
+              ]}
+            />
+
+            <SelectInput
+              label={t('dpiPsiphonMode')}
+              value={settings.psiphon.mode}
+              onChange={(mode) => updatePsiphon({ mode: mode as PsiphonMode })}
+              hint={t('dpiPsiphonModeHint')}
+              error={errors.psiphonMode}
+              options={[
+                { value: 'auto', label: t('dpiPsiphonModeAuto') },
+                { value: 'cdn', label: t('dpiPsiphonModeCdn') },
+                { value: 'direct', label: t('dpiPsiphonModeDirect') },
+              ]}
+            />
+
+            <SelectInput
+              label={t('dpiPsiphonRegionPreset')}
+              value={isPresetPsiphonRegion ? normalizedPsiphonRegion : '__custom__'}
+              onChange={(value) => {
+                if (value !== '__custom__') {
+                  updatePsiphon({ region: value });
+                }
+              }}
+              hint={t('dpiPsiphonRegionPresetHint')}
+              options={psiphonRegionOptions}
+            />
+
+            <TextInput
+              label={t('dpiPsiphonRegionCustomLabel')}
+              value={settings.psiphon.region}
+              onChange={(region) => updatePsiphon({ region: region.toUpperCase() })}
+              placeholder={t('dpiPsiphonRegionPlaceholder')}
+              hint={t('dpiPsiphonRegionHint')}
+              error={errors.psiphonRegion}
+              mono
+              ltr
+            />
+
+            <SelectInput
+              label={t('dpiPsiphonTactics')}
+              value={settings.psiphon.tactics}
+              onChange={(tactics) => updatePsiphon({ tactics: tactics as PsiphonTactics })}
+              hint={t('dpiPsiphonTacticsHint')}
+              error={errors.psiphonTactics}
+              options={[
+                { value: 'auto', label: t('dpiPsiphonTacticsAuto') },
+                { value: 'off', label: t('dpiPsiphonTacticsOff') },
+                { value: 'on', label: t('dpiPsiphonTacticsOn') },
+              ]}
+            />
+          </div>
+
+          <div class="min-w-0 space-y-2">
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+              {t('dpiPsiphonCdnSets')}
+            </label>
+            <div class="flex flex-wrap gap-1.5" dir="ltr">
+              {PSIPHON_CDN_SETS.map((cdnSet) => {
+                const isActive = settings.psiphon.cdnSets.includes(cdnSet.id);
+                return (
+                  <button
+                    key={cdnSet.id}
+                    type="button"
+                    disabled={isPsiphonDirect}
+                    onClick={() => togglePsiphonCdnSet(cdnSet.id)}
+                    class={presetButtonClass(isActive, isPsiphonDirect)}
+                  >
+                    {cdnSet.label}
+                  </button>
+                );
+              })}
+            </div>
+            {errors.psiphonCdnSets && (
+              <p class="text-xs font-medium text-rose-500">{errors.psiphonCdnSets}</p>
+            )}
+            {!errors.psiphonCdnSets && (
+              <p class="text-xs text-slate-500 dark:text-slate-400">{t('dpiPsiphonCdnSetsHint')}</p>
+            )}
+          </div>
+
+          <div class="grid gap-5 md:grid-cols-2">
+            <TextInput
+              label={t('dpiPsiphonCdnIps')}
+              value={settings.psiphon.cdnIps}
+              onChange={(cdnIps) => updatePsiphon({ cdnIps })}
+              placeholder={t('dpiPsiphonCdnIpsPlaceholder')}
+              hint={t('dpiPsiphonCdnIpsHint')}
+              error={errors.psiphonCdnIps}
+              disabled={isPsiphonDirect}
+              mono
+              ltr
+            />
+
+            <TextInput
+              label={t('dpiPsiphonCdnSni')}
+              value={settings.psiphon.cdnSni}
+              onChange={(cdnSni) => updatePsiphon({ cdnSni })}
+              placeholder={t('dpiPsiphonCdnSniPlaceholder')}
+              hint={t('dpiPsiphonCdnSniHint')}
+              error={errors.psiphonCdnSni}
+              disabled={isPsiphonCdnSniDisabled}
+              mono
+              ltr
+            />
+          </div>
+
+          <ToggleSwitch
+            checked={settings.psiphon.useBundledList}
+            onChange={(useBundledList) => updatePsiphon({ useBundledList })}
+            label={t('dpiPsiphonBundledList')}
+            description={t('dpiPsiphonBundledListDesc')}
+          />
         </div>
       </Card>
     </div>

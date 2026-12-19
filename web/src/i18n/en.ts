@@ -220,6 +220,50 @@ export const en = {
   dpiDialModeHint:
     'Single-line Xray dialMode value (e.g., Decoy222.auto.chatgpt.com, oob.0, oob.0,0, ttl.10).',
   dpiDialModePlaceholder: 'Decoy222.auto.chatgpt.com',
+  dpiPsiphonCard: 'Psiphon Chain (PattNG)',
+  dpiPsiphonCardDesc:
+    'Chain Cloudflare Worker nodes with PattNG’s built-in Aether + Psiphon sidecar on the dedicated /pattng/psiphon-* subscriptions.',
+  dpiPsiphonInfoTitle: 'PattNG-Only Feature (5–30s Initial Handshake)',
+  dpiPsiphonInfoBody:
+    'These settings apply exclusively to the PattNG Psiphon subscriptions (/pattng/psiphon-xray, /pattng/psiphon-anti-dpi, /pattng/psiphon-sni-spoof). Existing PattNG, v2rayNG, Sing-box, and Clash links remain unaffected. Psiphon’s initial bootstrap takes 5–30 seconds before traffic flows.',
+  dpiPsiphonChainDirection: 'Chain Direction',
+  dpiPsiphonChainDirectionHint:
+    'Worker → Psiphon hides traffic behind Cloudflare first; Psiphon → Worker dials your Worker through Psiphon.',
+  dpiPsiphonDirWorkerToPsiphon: 'Worker → Psiphon (Default — Cloudflare entry, Psiphon exit)',
+  dpiPsiphonDirPsiphonToWorker: 'Psiphon → Worker (Psiphon entry, Cloudflare Worker exit)',
+  dpiPsiphonMode: 'Connection Mode',
+  dpiPsiphonModeHint:
+    'Auto tries CDN and direct transports; CDN forces CDN fronting; Direct bypasses CDN sets.',
+  dpiPsiphonModeAuto: 'auto (Automatic — CDN + Direct)',
+  dpiPsiphonModeCdn: 'cdn (CDN Fronting Only)',
+  dpiPsiphonModeDirect: 'direct (Direct Only — No CDN)',
+  dpiPsiphonRegionPreset: 'Exit Region (Preset)',
+  dpiPsiphonRegionPresetHint: 'Choose Auto (Best) or a preferred Psiphon egress country.',
+  dpiPsiphonRegionAuto: 'Auto (Best Performance)',
+  dpiPsiphonRegionCustomOption: 'Custom ISO Code',
+  dpiPsiphonRegionCustomLabel: 'Custom Exit Region (2-Letter ISO)',
+  dpiPsiphonRegionPlaceholder: 'DE, NL, US (leave empty for Auto)',
+  dpiPsiphonRegionHint:
+    'Optional 2-letter uppercase ISO country code (e.g., DE, NL, US, GB, JP). Leave blank for Auto.',
+  dpiPsiphonTactics: 'Psiphon Tactics',
+  dpiPsiphonTacticsHint: 'Controls Psiphon server-supplied connection tactics (--psiphon-tactics).',
+  dpiPsiphonTacticsAuto: 'auto (Psiphon Default)',
+  dpiPsiphonTacticsOff: 'off (Disable Tactics — 0)',
+  dpiPsiphonTacticsOn: 'on (Force Tactics — 1)',
+  dpiPsiphonCdnSets: 'CDN Sets',
+  dpiPsiphonCdnSetsHint:
+    'Select one or more PattNG CDN fronting sets, or leave none selected to use Psiphon defaults. Disabled in direct mode.',
+  dpiPsiphonCdnIps: 'Custom CDN IPs',
+  dpiPsiphonCdnIpsPlaceholder: '104.16.132.229,172.67.70.10',
+  dpiPsiphonCdnIpsHint:
+    'Optional comma-separated IPv4/IPv6 addresses for CDN fronting (disabled in direct mode).',
+  dpiPsiphonCdnSni: 'Custom CDN SNI',
+  dpiPsiphonCdnSniPlaceholder: 'cdn.example.com',
+  dpiPsiphonCdnSniHint:
+    'Optional TLS SNI hostname for custom CDN IPs (requires Custom CDN IPs and non-direct mode).',
+  dpiPsiphonBundledList: 'Use Bundled Server List',
+  dpiPsiphonBundledListDesc:
+    'Passes --psiphon-server-entries shipped-list so Psiphon can bootstrap immediately using PattNG’s shipped server entries.',
 
   // WARP & WARP Pro Page
   warpTitle: 'WARP, WoW & WARP Pro (AmneziaWG)',
@@ -351,6 +395,15 @@ export const en = {
     'PattNG Xray JSON with sockopt dialMode (SNI spoofing), independent of Anti-DPI.',
   subPattngWarpName: 'PattNG WARP',
   subPattngWarpDesc: 'Cloudflare WARP / WoW outbound JSON using the PattNG Xray routing profile.',
+  subPattngPsiphonXrayName: 'PattNG Psiphon Xray',
+  subPattngPsiphonXrayDesc:
+    'PattNG Xray JSON chained with Aether + Psiphon (aetherCommand) using your Psiphon Chain settings.',
+  subPattngPsiphonAntiDpiName: 'PattNG Psiphon Anti-DPI',
+  subPattngPsiphonAntiDpiDesc:
+    'PattNG Psiphon chain combined with TLS Fragment, finalMask, unsafe Fingerprint, Cipher Suites, Noise, and Mux.',
+  subPattngPsiphonSniSpoofName: 'PattNG Psiphon SNI-Spoof',
+  subPattngPsiphonSniSpoofDesc:
+    'PattNG Psiphon chain combined with sockopt dialMode (SNI spoofing), independent of Anti-DPI.',
   subAutoName: 'Smart Auto-Detect',
   subAutoDesc: 'Detects client User-Agent (Clash, Sing-box, v2rayNG, Hiddify) automatically.',
   subNormalName: 'Standard Base64 URIs',

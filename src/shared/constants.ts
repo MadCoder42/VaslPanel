@@ -1,4 +1,11 @@
-import type { AntiDpiFingerprintType, FingerprintType } from './types';
+import type {
+  AntiDpiFingerprintType,
+  FingerprintType,
+  PsiphonCdnSet,
+  PsiphonChainDirection,
+  PsiphonMode,
+  PsiphonTactics,
+} from './types';
 
 export const APP_NAME = 'Vasl Panel';
 export const APP_VERSION = '1.0.0';
@@ -186,6 +193,60 @@ export const DIAL_MODE_PRESETS: readonly {
     label: 'Decoy222.auto.chatgpt.com',
     value: 'Decoy222.auto.chatgpt.com',
   },
+] as const;
+
+export const PSIPHON_AETHER_PORT = 10819;
+export const PSIPHON_SECONDARY_SOCKS_PORT = 10822;
+
+export const PSIPHON_CHAIN_DIRECTIONS: readonly PsiphonChainDirection[] = [
+  'worker-to-psiphon',
+  'psiphon-to-worker',
+] as const;
+
+export const PSIPHON_MODES: readonly PsiphonMode[] = ['auto', 'cdn', 'direct'] as const;
+
+export const PSIPHON_TACTICS: readonly PsiphonTactics[] = ['auto', 'off', 'on'] as const;
+
+export const PSIPHON_CDN_SETS: readonly { id: PsiphonCdnSet; label: string }[] = [
+  { id: 'cloudflare', label: 'Cloudflare' },
+  { id: 'fastly', label: 'Fastly' },
+  { id: 'cloudfront', label: 'CloudFront' },
+  { id: 'psiphon-akamai', label: 'Psiphon Akamai' },
+  { id: 'psiphon-bunny', label: 'Psiphon Bunny' },
+  { id: 'vercel', label: 'Vercel' },
+  { id: 'github', label: 'GitHub' },
+  { id: 'curated-fronting', label: 'Curated Fronting' },
+  { id: 'legacy-android-overrides', label: 'Legacy Android Overrides' },
+] as const;
+
+export const PSIPHON_REGION_PRESETS: readonly { code: string; label: string }[] = [
+  { code: '', label: 'Auto (Best)' },
+  { code: 'DE', label: 'Germany (DE)' },
+  { code: 'NL', label: 'Netherlands (NL)' },
+  { code: 'US', label: 'United States (US)' },
+  { code: 'GB', label: 'United Kingdom (GB)' },
+  { code: 'FR', label: 'France (FR)' },
+  { code: 'CA', label: 'Canada (CA)' },
+  { code: 'CH', label: 'Switzerland (CH)' },
+  { code: 'AT', label: 'Austria (AT)' },
+  { code: 'SE', label: 'Sweden (SE)' },
+  { code: 'FI', label: 'Finland (FI)' },
+  { code: 'NO', label: 'Norway (NO)' },
+  { code: 'DK', label: 'Denmark (DK)' },
+  { code: 'PL', label: 'Poland (PL)' },
+  { code: 'CZ', label: 'Czechia (CZ)' },
+  { code: 'IT', label: 'Italy (IT)' },
+  { code: 'ES', label: 'Spain (ES)' },
+  { code: 'BE', label: 'Belgium (BE)' },
+  { code: 'IE', label: 'Ireland (IE)' },
+  { code: 'RO', label: 'Romania (RO)' },
+  { code: 'BG', label: 'Bulgaria (BG)' },
+  { code: 'HU', label: 'Hungary (HU)' },
+  { code: 'EE', label: 'Estonia (EE)' },
+  { code: 'JP', label: 'Japan (JP)' },
+  { code: 'SG', label: 'Singapore (SG)' },
+  { code: 'AU', label: 'Australia (AU)' },
+  { code: 'IN', label: 'India (IN)' },
 ] as const;
 
 export const DEFAULT_WARP_ENDPOINTS = [

@@ -241,6 +241,142 @@ describe('Validators & WebCrypto Auth', () => {
       expect(partialMerged.dialMode.enabled).toBe(true);
       expect(partialMerged.dialMode.mode).toBe(base.dialMode.mode);
     });
+
+    it('initializes valid default psiphon settings and safely merges legacy settings missing psiphon', () => {
+      const base = createDefaultSettings();
+      expect(base.psiphon).toEqual({
+        chainDirection: 'worker-to-psiphon',
+        region: '',
+        mode: 'auto',
+        cdnSets: [],
+        cdnIps: '',
+        cdnSni: '',
+        tactics: 'auto',
+        useBundledList: true,
+      });
+      expect(validateSettings(base)).toEqual({});
+
+      const mergedLegacy = mergeSettings(base, {
+        profileTitle: 'Legacy Without Psiphon',
+      } as Partial<PanelSettings>);
+      expect(mergedLegacy.psiphon).toEqual(base.psiphon);
+
+      const mergedPartial = mergeSettings(base, {
+        psiphon: {
+          chainDirection: 'psiphon-to-worker',
+          region: 'DE',
+        } as PanelSettings['psiphon'],
+      });
+      expect(mergedPartial.psiphon.chainDirection).toBe('psiphon-to-worker');
+      expect(mergedPartial.psiphon.region).toBe('DE');
+      expect(mergedPartial.psiphon.mode).toBe('auto');
+      expect(mergedPartial.psiphon.tactics).toBe('auto');
+      expect(mergedPartial.psiphon.useBundledList).toBe(true);
+    });
+
+    it('validates valid Psiphon configurations across directions, modes, tactics, regions, cdnSets, cdnIps, and cdnSni', () => {
+      const settings = createDefaultSettings();
+      settings.psiphon = {
+        chainDirection: 'psiphon-to-worker',
+        region: 'de',
+        mode: 'cdn',
+        cdnSets: [
+          'cloudflare',
+          'fastly',
+          'cloudfront',
+          'psiphon-akamai',
+          'psiphon-bunny',
+          'vercel',
+          'github',
+          'curated-fronting',
+          'legacy-android-overrides',
+        ],
+        cdnIps: '104.16.132.229, 2606:4700::6810:84e5',
+        cdnSni: 'cdn.example.com',
+        tactics: 'on',
+        useBundledList: false,
+      };
+      expect(validateSettings(settings)).toEqual({});
+
+      // Direct mode with tactics 'off' and empty region
+      settings.psiphon = {
+        chainDirection: 'worker-to-psiphon',
+        region: '',
+        mode: 'direct',
+        cdnSets: [],
+        cdnIps: '',
+        cdnSni: '',
+        tactics: 'off',
+        useBundledList: true,
+      };
+      expect(validateSettings(settings)).toEqual({});
+    });
+
+    it('rejects invalid Psiphon fields and CLI flag-injection attempts starting with "-"', () => {
+      const settings = createDefaultSettings();
+      settings.psiphon = {
+        chainDirection: 'invalid-direction' as PanelSettings['psiphon']['chainDirection'],
+        region: 'DEU',
+        mode: 'turbo' as PanelSettings['psiphon']['mode'],
+        cdnSets: ['cloudflare', 'unknown-cdn-set' as PanelSettings['psiphon']['cdnSets'][number]],
+        cdnIps: '999.999.999.999',
+        cdnSni: 'not_a_valid_domain',
+        tactics: 'sometimes' as PanelSettings['psiphon']['tactics'],
+        useBundledList: true,
+      };
+
+      const errors = validateSettings(settings);
+      expect(errors.psiphonChainDirection).toBeDefined();
+      expect(errors.psiphonRegion).toBeDefined();
+      expect(errors.psiphonMode).toBeDefined();
+      expect(errors.psiphonCdnSets).toBeDefined();
+      expect(errors.psiphonCdnIps).toBeDefined();
+      expect(errors.psiphonCdnSni).toBeDefined();
+      expect(errors.psiphonTactics).toBeDefined();
+
+      // Flag injection & whitespace/quote injection checks
+      const injectionCases: Array<{
+        field: 'region' | 'cdnIps' | 'cdnSni';
+        errorKey: 'psiphonRegion' | 'psiphonCdnIps' | 'psiphonCdnSni';
+        values: string[];
+      }> = [
+        {
+          field: 'region',
+          errorKey: 'psiphonRegion',
+          values: ['-x', '1A', 'A', '--upstream'],
+        },
+        {
+          field: 'cdnIps',
+          errorKey: 'psiphonCdnIps',
+          values: [
+            '--upstream',
+            '-104.16.132.229',
+            '104.16.132.229 --upstream socks5://1.2.3.4:1080',
+            '104.16.132.229,"bad"',
+          ],
+        },
+        {
+          field: 'cdnSni',
+          errorKey: 'psiphonCdnSni',
+          values: [
+            '-example.com',
+            '--psiphon-region',
+            'example.com --upstream',
+            'example.com"quote',
+          ],
+        },
+      ];
+
+      for (const tc of injectionCases) {
+        for (const badVal of tc.values) {
+          const s = createDefaultSettings();
+          s.psiphon.mode = 'cdn';
+          s.psiphon[tc.field] = badVal;
+          const res = validateSettings(s);
+          expect(res[tc.errorKey]).toBeDefined();
+        }
+      }
+    });
   });
 
   describe('WebCrypto PBKDF2 & HMAC session tokens', () => {
