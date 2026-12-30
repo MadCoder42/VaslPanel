@@ -1,6 +1,6 @@
 import { DEFAULT_WARP_PEER_PUBLIC_KEY } from '@shared/constants';
 import type { PanelSettings, WarpAccount, WarpConfig } from '@shared/types';
-import { Key, Plus, RefreshCw, ShieldAlert, Sparkles, Trash2 } from 'lucide-preact';
+import { Plus, RefreshCw, Trash2 } from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
 import { ApiError, api } from '../api/client';
 import {
@@ -69,13 +69,15 @@ function WarpAccountEditor({ title, account, onChange }: AccountEditorProps) {
 
   if (!account) {
     return (
-      <div class="rounded-xl border border-dashed border-slate-300 bg-slate-50/60 p-5 text-center dark:border-slate-700 dark:bg-slate-950/40">
-        <p class="text-xs font-semibold text-slate-700 dark:text-slate-300">{title}</p>
-        <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{t('warpNoAccount')}</p>
+      <div class="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
+        <div>
+          <p class="text-sm font-bold text-lab-900 dark:text-lab-100">{title}</p>
+          <p class="mt-0.5 text-xs text-lab-500 dark:text-lab-400">{t('warpNoAccount')}</p>
+        </div>
         <button
           type="button"
           onClick={() => onChange(createEmptyWarpAccount())}
-          class="btn-secondary mt-3 text-xs"
+          class="btn-secondary text-xs"
         >
           <Plus class="h-3.5 w-3.5" />
           <span>{t('warpManualCreate')}</span>
@@ -87,12 +89,12 @@ function WarpAccountEditor({ title, account, onChange }: AccountEditorProps) {
   const update = (patch: Partial<WarpAccount>) => onChange({ ...account, ...patch });
 
   return (
-    <div class="space-y-4 rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/45">
+    <div class="space-y-4 p-4 sm:p-5">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 class="text-sm font-bold text-slate-900 dark:text-white">{title}</h3>
+          <h3 class="text-sm font-bold text-lab-950 dark:text-lab-50">{title}</h3>
           {account.createdAt && (
-            <p class="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+            <p class="font-mono text-[11px] tabular-nums text-lab-500 dark:text-lab-400">
               {t('warpCreatedAt')}: {account.createdAt.slice(0, 19).replace('T', ' ')}
             </p>
           )}
@@ -100,7 +102,7 @@ function WarpAccountEditor({ title, account, onChange }: AccountEditorProps) {
         <button
           type="button"
           onClick={() => onChange(null)}
-          class="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/30 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-600 transition hover:bg-rose-100 dark:bg-rose-950/40 dark:text-rose-400"
+          class="inline-flex items-center gap-1.5 rounded-md border border-rose-500/35 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-600 transition-colors hover:bg-rose-100 dark:bg-rose-950/40 dark:text-rose-400"
         >
           <Trash2 class="h-3.5 w-3.5" />
           <span>{t('warpClearAccount')}</span>
@@ -137,6 +139,7 @@ function WarpAccountEditor({ title, account, onChange }: AccountEditorProps) {
             update({ reserved: parseReserved(raw) });
           }}
           placeholder="0,0,0"
+          tooltip={t('warpReservedHint')}
           mono
           ltr
         />
@@ -198,26 +201,31 @@ export function WarpPage({ settings, onChange, onWarpGenerated }: WarpPageProps)
   return (
     <div class="space-y-6">
       <div>
-        <h1 class="text-xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-2xl">
+        <h1 class="text-xl font-extrabold tracking-tight text-lab-950 dark:text-lab-50 sm:text-2xl">
           {t('warpTitle')}
         </h1>
-        <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">{t('warpDesc')}</p>
+        <p class="mt-1 text-sm text-lab-500 dark:text-lab-400">{t('warpDesc')}</p>
       </div>
 
       {/* General & Endpoints */}
-      <Card title={t('warpGeneralCard')} icon={<Sparkles class="h-5 w-5" />}>
+      <Card
+        title={t('warpGeneralCard')}
+        elementSymbol="W"
+        elementNumber="74"
+        elementTone="crystal"
+      >
         <div class="grid gap-4 md:grid-cols-2">
           <ToggleSwitch
             checked={settings.warp.enabled}
             onChange={(enabled) => updateWarp({ enabled })}
             label={t('warpEnable')}
-            description={t('warpEnableDesc')}
+            tooltip={t('warpEnableDesc')}
           />
           <ToggleSwitch
             checked={settings.warp.wowEnabled}
             onChange={(wowEnabled) => updateWarp({ wowEnabled })}
             label={t('warpWowEnable')}
-            description={t('warpWowDesc')}
+            tooltip={t('warpWowDesc')}
           />
         </div>
 
@@ -226,7 +234,7 @@ export function WarpPage({ settings, onChange, onWarpGenerated }: WarpPageProps)
             label={t('warpEndpoints')}
             values={settings.warp.endpoints}
             onChange={(endpoints) => updateWarp({ endpoints })}
-            hint={t('warpEndpointsHint')}
+            tooltip={t('warpEndpointsHint')}
             placeholder="162.159.192.1:2408&#10;188.114.96.3:2408"
             rows={4}
           />
@@ -236,7 +244,10 @@ export function WarpPage({ settings, onChange, onWarpGenerated }: WarpPageProps)
       {/* Account Generator & Key Management */}
       <Card
         title={t('warpGenCard')}
-        icon={<Key class="h-5 w-5" />}
+        elementSymbol="Kr"
+        elementNumber="36"
+        elementTone="emerald"
+        noPadding
         actions={
           <div class="flex flex-wrap gap-2">
             <button
@@ -245,7 +256,9 @@ export function WarpPage({ settings, onChange, onWarpGenerated }: WarpPageProps)
               onClick={() => handleGenerate('primary')}
               class="btn-primary text-xs"
             >
-              <RefreshCw class={`h-3.5 w-3.5 ${generatingSlot === 'primary' ? 'animate-spin' : ''}`} />
+              <RefreshCw
+                class={`h-3.5 w-3.5 ${generatingSlot === 'primary' ? 'animate-spin' : ''}`}
+              />
               <span>{generatingSlot === 'primary' ? t('generating') : t('warpGenPrimary')}</span>
             </button>
             <button
@@ -273,7 +286,7 @@ export function WarpPage({ settings, onChange, onWarpGenerated }: WarpPageProps)
           </div>
         }
       >
-        <div class="space-y-5">
+        <div class="divide-y divide-lab-200/80 dark:divide-lab-800/90">
           <WarpAccountEditor
             title={t('warpPrimaryTitle')}
             account={settings.warp.primaryAccount}
@@ -288,13 +301,18 @@ export function WarpPage({ settings, onChange, onWarpGenerated }: WarpPageProps)
       </Card>
 
       {/* WARP Pro / AmneziaWG */}
-      <Card title={t('warpProCard')} icon={<ShieldAlert class="h-5 w-5" />}>
+      <Card
+        title={t('warpProCard')}
+        elementSymbol="Am"
+        elementNumber="95"
+        elementTone="crystal"
+      >
         <div class="space-y-5">
           <ToggleSwitch
             checked={settings.warp.pro.enabled}
             onChange={(enabled) => updatePro({ enabled })}
             label={t('warpProEnable')}
-            description={t('warpProDesc')}
+            tooltip={t('warpProDesc')}
           />
 
           <div class="grid gap-4 sm:grid-cols-3">

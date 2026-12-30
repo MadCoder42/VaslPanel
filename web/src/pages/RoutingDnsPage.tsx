@@ -1,6 +1,6 @@
 import { ANTI_SANCTION_DNS_PRESETS, DEFAULT_SANCTIONED_DOMAINS } from '@shared/constants';
 import type { AntiSanctionMode, PanelSettings, SubscriptionUrls } from '@shared/types';
-import { Copy, Globe, ListFilter, Server, ShieldBan, ShieldCheck } from 'lucide-preact';
+import { Copy } from 'lucide-preact';
 import {
   Card,
   SelectInput,
@@ -45,15 +45,15 @@ export function RoutingDnsPage({ settings, errors, subs, onChange }: RoutingDnsP
   return (
     <div class="space-y-6">
       <div>
-        <h1 class="text-xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-2xl">
+        <h1 class="text-xl font-extrabold tracking-tight text-lab-950 dark:text-lab-50 sm:text-2xl">
           {t('routeTitle')}
         </h1>
-        <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">{t('routeDesc')}</p>
+        <p class="mt-1 text-sm text-lab-500 dark:text-lab-400">{t('routeDesc')}</p>
       </div>
 
       {/* Bypass & Block Presets */}
       <div class="grid gap-6 lg:grid-cols-2">
-        <Card title={t('routeBypassCard')} icon={<Globe class="h-5 w-5" />}>
+        <Card title={t('routeBypassCard')} elementSymbol="Ba" elementNumber="56">
           <div class="space-y-3">
             <ToggleSwitch
               checked={settings.routing.bypassLan}
@@ -78,7 +78,7 @@ export function RoutingDnsPage({ settings, errors, subs, onChange }: RoutingDnsP
           </div>
         </Card>
 
-        <Card title={t('routeBlockCard')} icon={<ShieldBan class="h-5 w-5" />}>
+        <Card title={t('routeBlockCard')} elementSymbol="Br" elementNumber="35" elementTone="hazmat">
           <div class="space-y-3">
             <ToggleSwitch
               checked={settings.routing.blockAds}
@@ -112,15 +112,16 @@ export function RoutingDnsPage({ settings, errors, subs, onChange }: RoutingDnsP
       {/* Anti-Sanction */}
       <Card
         title={t('routeAntiSanctionCard')}
-        description={t('routeAntiSanctionCardDesc')}
-        icon={<ShieldCheck class="h-5 w-5" />}
+        tooltip={t('routeAntiSanctionCardDesc')}
+        elementSymbol="As"
+        elementNumber="33"
       >
         <div class="min-w-0 space-y-5">
           <ToggleSwitch
             checked={settings.antiSanction.enabled}
             onChange={(enabled) => updateAntiSanction({ enabled })}
             label={t('routeAntiSanctionEnable')}
-            description={t('routeAntiSanctionEnableDesc')}
+            tooltip={t('routeAntiSanctionEnableDesc')}
           />
 
           {settings.antiSanction.enabled && (
@@ -133,13 +134,13 @@ export function RoutingDnsPage({ settings, errors, subs, onChange }: RoutingDnsP
                   { value: 'direct-dns', label: t('routeAntiSanctionModeDirectDns') },
                   { value: 'proxy', label: t('routeAntiSanctionModeProxy') },
                 ]}
-                hint={t('routeAntiSanctionModeHint')}
+                tooltip={t('routeAntiSanctionModeHint')}
               />
 
               {settings.antiSanction.mode === 'direct-dns' && (
                 <div class="min-w-0 space-y-4">
                   <div class="min-w-0 space-y-2">
-                    <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    <label class="block text-xs font-semibold text-lab-700 dark:text-lab-200">
                       {t('routeAntiSanctionPresets')}
                     </label>
                     <div class="flex flex-wrap gap-2">
@@ -150,10 +151,10 @@ export function RoutingDnsPage({ settings, errors, subs, onChange }: RoutingDnsP
                             key={preset.id}
                             type="button"
                             onClick={() => updateAntiSanction({ dns: preset.dns })}
-                            class={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-all ${
+                            class={`lab-preset-btn ${
                               isActive
-                                ? 'border-brand-500 bg-brand-600 text-white shadow-sm shadow-brand-600/25'
-                                : 'border-slate-300 bg-white text-slate-700 hover:border-brand-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-brand-500'
+                                ? 'border-brand-500 bg-brand-600 text-white shadow-sm shadow-brand-700/25'
+                                : 'border-lab-300 bg-white text-lab-700 hover:border-brand-400 dark:border-lab-700 dark:bg-lab-900 dark:text-lab-300 dark:hover:border-brand-500'
                             }`}
                           >
                             {preset.label}
@@ -168,7 +169,7 @@ export function RoutingDnsPage({ settings, errors, subs, onChange }: RoutingDnsP
                     value={settings.antiSanction.dns}
                     onChange={(dns) => updateAntiSanction({ dns })}
                     placeholder="https://free.shecan.ir/dns-query"
-                    hint={t('routeAntiSanctionDnsHint')}
+                    tooltip={t('routeAntiSanctionDnsHint')}
                     error={errors.antiSanctionDns}
                     mono
                     ltr
@@ -180,7 +181,7 @@ export function RoutingDnsPage({ settings, errors, subs, onChange }: RoutingDnsP
                 checked={settings.antiSanction.useBuiltInDomains}
                 onChange={(useBuiltInDomains) => updateAntiSanction({ useBuiltInDomains })}
                 label={`${t('routeAntiSanctionBuiltIn')} (${DEFAULT_SANCTIONED_DOMAINS.length} ${t('routeAntiSanctionDomainsBadge')})`}
-                description={t('routeAntiSanctionBuiltInDesc')}
+                tooltip={t('routeAntiSanctionBuiltInDesc')}
               />
 
               <TagListInput
@@ -188,7 +189,7 @@ export function RoutingDnsPage({ settings, errors, subs, onChange }: RoutingDnsP
                 values={settings.antiSanction.customDomains}
                 onChange={(customDomains) => updateAntiSanction({ customDomains })}
                 placeholder="docker.io&#10;gitlab.com&#10;nvidia.com"
-                hint={t('routeAntiSanctionCustomDomainsHint')}
+                tooltip={t('routeAntiSanctionCustomDomainsHint')}
                 error={errors.antiSanctionDomains}
                 rows={3}
               />
@@ -198,7 +199,7 @@ export function RoutingDnsPage({ settings, errors, subs, onChange }: RoutingDnsP
       </Card>
 
       {/* Custom Routing Rules */}
-      <Card title={t('routeCustomCard')} icon={<ListFilter class="h-5 w-5" />}>
+      <Card title={t('routeCustomCard')} elementSymbol="Cr" elementNumber="24">
         <div class="grid gap-5 md:grid-cols-2">
           <TagListInput
             label={t('routeCustomBypassDomains')}
@@ -246,7 +247,7 @@ export function RoutingDnsPage({ settings, errors, subs, onChange }: RoutingDnsP
       </Card>
 
       {/* DNS & DoH */}
-      <Card title={t('routeDnsCard')} icon={<Server class="h-5 w-5" />}>
+      <Card title={t('routeDnsCard')} elementSymbol="Dy" elementNumber="66" elementTone="crystal">
         <div class="grid gap-5 md:grid-cols-2">
           <TextInput
             label={t('routeRemoteDns')}
@@ -278,25 +279,29 @@ export function RoutingDnsPage({ settings, errors, subs, onChange }: RoutingDnsP
                 checked={settings.dns.fakeDns}
                 onChange={(fakeDns) => updateDns({ fakeDns })}
                 label={t('routeFakeDns')}
-                description={t('routeFakeDnsDesc')}
+                tooltip={t('routeFakeDnsDesc')}
               />
             </div>
           </div>
         </div>
 
         {/* Copyable Private DoH URL */}
-        <div class="mt-5 rounded-xl border border-brand-500/25 bg-brand-500/5 p-4">
-          <label class="block text-xs font-semibold text-brand-700 dark:text-brand-300">
+        <div class="mt-5 rounded-md border border-crystal-500/35 bg-crystal-500/[0.06] p-3.5">
+          <label class="block text-xs font-semibold text-crystal-700 dark:text-crystal-300">
             {t('routeDohEndpointLabel')}
           </label>
           <div class="mt-2 flex items-center gap-2">
             <code
               dir="ltr"
-              class="flex-1 truncate rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-800 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200"
+              class="flex-1 truncate rounded-md border border-lab-200 bg-white px-3 py-2 font-mono text-xs text-lab-800 dark:border-lab-800 dark:bg-lab-950 dark:text-lab-200"
             >
               {dohUrl}
             </code>
-            <button type="button" onClick={handleCopyDoh} class="btn-primary shrink-0 px-3 py-2 text-xs">
+            <button
+              type="button"
+              onClick={handleCopyDoh}
+              class="btn-primary shrink-0 px-3 py-2 text-xs"
+            >
               <Copy class="h-3.5 w-3.5" />
               <span>{t('copy')}</span>
             </button>

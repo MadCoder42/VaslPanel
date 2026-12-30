@@ -1,7 +1,7 @@
 import { FINGERPRINTS, NON_TLS_PORTS, TLS_PORTS } from '@shared/constants';
 import { generateRandomToken, generateRandomUuid } from '@shared/defaults';
 import type { FingerprintType, PanelSettings } from '@shared/types';
-import { Eye, EyeOff, KeyRound, Lock, RefreshCw, Sliders } from 'lucide-preact';
+import { Eye, EyeOff, RefreshCw } from 'lucide-preact';
 import { useState } from 'preact/hooks';
 import {
   Card,
@@ -11,6 +11,7 @@ import {
   TextInput,
   ToggleSwitch,
 } from '../components/FormControls';
+import { InfoTooltip } from '../components/InfoTooltip';
 import { useI18n } from '../i18n/context';
 
 interface ProtocolsPageProps {
@@ -36,26 +37,26 @@ export function ProtocolsPage({ settings, errors, onChange }: ProtocolsPageProps
   return (
     <div class="space-y-6">
       <div>
-        <h1 class="text-xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-2xl">
+        <h1 class="text-xl font-extrabold tracking-tight text-lab-950 dark:text-lab-50 sm:text-2xl">
           {t('protoTitle')}
         </h1>
-        <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">{t('protoDesc')}</p>
+        <p class="mt-1 text-sm text-lab-500 dark:text-lab-400">{t('protoDesc')}</p>
       </div>
 
       {/* Protocol Credentials */}
-      <Card title={t('protoCoreCard')} icon={<KeyRound class="h-5 w-5" />}>
+      <Card title={t('protoCoreCard')} elementSymbol="Pr" elementNumber="59">
         <div class="grid gap-4 md:grid-cols-2">
           <ToggleSwitch
             checked={settings.vlessEnabled}
             onChange={(vlessEnabled) => onChange({ vlessEnabled })}
             label={t('protoVlessEnable')}
-            description={t('protoVlessDesc')}
+            tooltip={t('protoVlessDesc')}
           />
           <ToggleSwitch
             checked={settings.trojanEnabled}
             onChange={(trojanEnabled) => onChange({ trojanEnabled })}
             label={t('protoTrojanEnable')}
-            description={t('protoTrojanDesc')}
+            tooltip={t('protoTrojanDesc')}
           />
         </div>
 
@@ -64,7 +65,7 @@ export function ProtocolsPage({ settings, errors, onChange }: ProtocolsPageProps
             label={t('protoUuid')}
             value={settings.uuid}
             onChange={(uuid) => onChange({ uuid })}
-            hint={t('protoUuidHint')}
+            tooltip={t('protoUuidHint')}
             error={errors.uuid}
             mono
             ltr
@@ -72,7 +73,7 @@ export function ProtocolsPage({ settings, errors, onChange }: ProtocolsPageProps
               <button
                 type="button"
                 onClick={() => onChange({ uuid: generateRandomUuid() })}
-                class="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:text-brand-500 dark:text-brand-400"
+                class="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 transition-colors hover:text-brand-500 dark:text-brand-400"
               >
                 <RefreshCw class="h-3.5 w-3.5" />
                 <span>{t('protoGenerateUuid')}</span>
@@ -85,7 +86,7 @@ export function ProtocolsPage({ settings, errors, onChange }: ProtocolsPageProps
             type={showTrojanPass ? 'text' : 'password'}
             value={settings.trojanPassword}
             onChange={(trojanPassword) => onChange({ trojanPassword })}
-            hint={t('protoTrojanPassHint')}
+            tooltip={t('protoTrojanPassHint')}
             error={errors.trojanPassword}
             mono
             ltr
@@ -94,7 +95,7 @@ export function ProtocolsPage({ settings, errors, onChange }: ProtocolsPageProps
                 <button
                   type="button"
                   onClick={() => setShowTrojanPass((v) => !v)}
-                  class="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"
+                  class="inline-flex items-center gap-1 text-xs font-medium text-lab-500 transition-colors hover:text-lab-800 dark:text-lab-400 dark:hover:text-lab-200"
                 >
                   {showTrojanPass ? <EyeOff class="h-3.5 w-3.5" /> : <Eye class="h-3.5 w-3.5" />}
                   <span>{showTrojanPass ? t('hide') : t('show')}</span>
@@ -102,7 +103,7 @@ export function ProtocolsPage({ settings, errors, onChange }: ProtocolsPageProps
                 <button
                   type="button"
                   onClick={() => onChange({ trojanPassword: generateRandomToken(20) })}
-                  class="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:text-brand-500 dark:text-brand-400"
+                  class="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 transition-colors hover:text-brand-500 dark:text-brand-400"
                 >
                   <RefreshCw class="h-3.5 w-3.5" />
                   <span>{t('protoGeneratePass')}</span>
@@ -114,13 +115,13 @@ export function ProtocolsPage({ settings, errors, onChange }: ProtocolsPageProps
       </Card>
 
       {/* WebSocket & Ports */}
-      <Card title={t('protoTransportCard')} icon={<Sliders class="h-5 w-5" />}>
+      <Card title={t('protoTransportCard')} elementSymbol="Se" elementNumber="34">
         <div class="grid gap-5 md:grid-cols-2">
           <TextInput
             label={t('protoWsPath')}
             value={settings.wsPath}
             onChange={(wsPath) => onChange({ wsPath })}
-            hint={t('protoWsPathHint')}
+            tooltip={t('protoWsPathHint')}
             error={errors.wsPath}
             placeholder="/ws"
             mono
@@ -133,7 +134,7 @@ export function ProtocolsPage({ settings, errors, onChange }: ProtocolsPageProps
             min={0}
             max={8192}
             step={256}
-            hint={t('protoEarlyDataHint')}
+            tooltip={t('protoEarlyDataHint')}
             error={errors.earlyData}
           />
         </div>
@@ -144,7 +145,7 @@ export function ProtocolsPage({ settings, errors, onChange }: ProtocolsPageProps
             ports={TLS_PORTS}
             selected={settings.tlsPorts}
             onChange={(tlsPorts) => onChange({ tlsPorts })}
-            hint={t('protoTlsPortsHint')}
+            tooltip={t('protoTlsPortsHint')}
             error={errors.tlsPorts}
           />
 
@@ -152,7 +153,7 @@ export function ProtocolsPage({ settings, errors, onChange }: ProtocolsPageProps
             checked={settings.enableNonTls}
             onChange={(enableNonTls) => onChange({ enableNonTls })}
             label={t('protoEnableNonTls')}
-            description={t('protoEnableNonTlsDesc')}
+            tooltip={t('protoEnableNonTlsDesc')}
           />
 
           {settings.enableNonTls && (
@@ -168,45 +169,47 @@ export function ProtocolsPage({ settings, errors, onChange }: ProtocolsPageProps
       </Card>
 
       {/* TLS Tuning: uTLS, ALPN, Allow Insecure, ECH */}
-      <Card title={t('protoTlsTuningCard')} icon={<Lock class="h-5 w-5" />}>
+      <Card title={t('protoTlsTuningCard')} elementSymbol="Ts" elementNumber="117">
         <div class="grid gap-5 md:grid-cols-2">
           <SelectInput
             label={t('protoFingerprint')}
             value={settings.fingerprint}
             onChange={(fp) => onChange({ fingerprint: fp as FingerprintType })}
             options={FINGERPRINTS.map((fp) => ({ value: fp, label: fp }))}
-            hint={t('protoFingerprintHint')}
+            tooltip={t('protoFingerprintHint')}
             error={errors.fingerprint}
           />
 
           <div class="space-y-2">
-            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-              {t('protoAlpn')}
-            </label>
+            <span class="inline-flex items-center gap-1.5">
+              <label class="block text-xs font-semibold text-lab-700 dark:text-lab-200">
+                {t('protoAlpn')}
+              </label>
+              <InfoTooltip content={t('protoAlpnHint')} />
+            </span>
             <div class="flex flex-wrap gap-2">
               {ALPN_OPTIONS.map((alpn) => {
                 const checked = settings.alpn.includes(alpn);
                 return (
                   <label
                     key={alpn}
-                    class={`flex cursor-pointer items-center gap-2 rounded-xl border px-3.5 py-2 font-mono text-xs font-semibold transition ${
+                    class={`flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 font-mono text-xs font-semibold transition-colors ${
                       checked
-                        ? 'border-brand-500 bg-brand-500/10 text-brand-700 dark:text-brand-300'
-                        : 'border-slate-300 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400'
+                        ? 'border-brand-500 bg-brand-600/15 text-brand-800 dark:border-brand-400 dark:bg-brand-500/20 dark:text-brand-200'
+                        : 'border-lab-300 bg-white text-lab-600 dark:border-lab-700 dark:bg-lab-950/70 dark:text-lab-400'
                     }`}
                   >
                     <input
                       type="checkbox"
                       checked={checked}
                       onChange={() => toggleAlpn(alpn)}
-                      class="rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+                      class="rounded border-lab-300 text-brand-600 focus:ring-brand-500"
                     />
                     <span>{alpn}</span>
                   </label>
                 );
               })}
             </div>
-            <p class="text-xs text-slate-500 dark:text-slate-400">{t('protoAlpnHint')}</p>
           </div>
         </div>
 
@@ -215,21 +218,22 @@ export function ProtocolsPage({ settings, errors, onChange }: ProtocolsPageProps
             checked={settings.randomizeSni}
             onChange={(randomizeSni) => onChange({ randomizeSni })}
             label={t('protoRandomizeSni')}
-            description={t('protoRandomizeSniDesc')}
+            tooltip={t('protoRandomizeSniDesc')}
           />
 
           <ToggleSwitch
             checked={settings.allowInsecure}
             onChange={(allowInsecure) => onChange({ allowInsecure })}
             label={t('protoAllowInsecure')}
-            description={t('protoAllowInsecureDesc')}
+            tooltip={t('protoAllowInsecureDesc')}
+            tooltipTone="warning"
           />
 
           <ToggleSwitch
             checked={settings.echEnabled}
             onChange={(echEnabled) => onChange({ echEnabled })}
             label={t('protoEchEnable')}
-            description={t('protoEchDesc')}
+            tooltip={t('protoEchDesc')}
           />
         </div>
 
@@ -240,7 +244,7 @@ export function ProtocolsPage({ settings, errors, onChange }: ProtocolsPageProps
               value={settings.echConfig}
               onChange={(echConfig) => onChange({ echConfig })}
               placeholder="cloudflare-ech.com"
-              hint={t('protoEchConfigHint')}
+              tooltip={t('protoEchConfigHint')}
               mono
               ltr
             />

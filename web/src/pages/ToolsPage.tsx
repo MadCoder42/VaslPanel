@@ -14,7 +14,6 @@ import {
   CheckCircle2,
   Copy,
   Download,
-  EyeOff,
   KeyRound,
   RefreshCw,
   RotateCcw,
@@ -34,6 +33,7 @@ import {
   ToggleSwitch,
   parseTagList,
 } from '../components/FormControls';
+import { InfoTooltip } from '../components/InfoTooltip';
 import { useToast } from '../components/Toast';
 import { useI18n } from '../i18n/context';
 import { copyToClipboard, downloadTextFile } from '../utils/clipboard';
@@ -336,17 +336,37 @@ export function ToolsPage({
   return (
     <div class="space-y-6">
       <div>
-        <h1 class="text-xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-2xl">
+        <h1 class="text-xl font-extrabold tracking-tight text-lab-950 dark:text-lab-50 sm:text-2xl">
           {t('toolsTitle')}
         </h1>
-        <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">{t('toolsDesc')}</p>
+        <p class="mt-0.5 text-sm text-lab-500 dark:text-lab-400">{t('toolsDesc')}</p>
+      </div>
+
+      {/* Section Jump Bar */}
+      <div class="lab-jump-bar" aria-label="Tools shortcuts">
+        {[
+          { id: 'tools-checker', symbol: 'Po', label: 'ProxyIP' },
+          { id: 'tools-telegram', symbol: 'Te', label: 'Telegram' },
+          { id: 'tools-camo', symbol: 'Cm', label: t('toolsCamoMode') },
+          { id: 'tools-backup', symbol: 'Bk', label: 'Backup' },
+          { id: 'tools-security', symbol: 'Pb', label: t('toolsPasswordCard') },
+        ].map((item) => (
+          <a key={item.id} href={`#${item.id}`} class="lab-jump-chip">
+            <span class="rounded-[3px] bg-brand-500/15 px-1 font-mono text-[10px] font-bold text-brand-700 dark:text-brand-300">
+              {item.symbol}
+            </span>
+            <span>{item.label}</span>
+          </a>
+        ))}
       </div>
 
       {/* Live ProxyIP Connectivity Checker */}
       <Card
+        id="tools-checker"
         title={t('toolsCheckerCard')}
-        description={t('toolsCheckerDesc')}
-        icon={<Activity class="h-5 w-5" />}
+        tooltip={t('toolsCheckerDesc')}
+        elementSymbol="Po"
+        elementNumber="84"
         actions={
           settings.proxyIPs.length > 0 ? (
             <button
@@ -382,24 +402,24 @@ export function ToolsPage({
           </div>
 
           {results.length > 0 && (
-            <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+            <div class="overflow-x-auto rounded-xl border border-lab-200 dark:border-lab-800">
               <table class="w-full text-start text-xs">
-                <thead class="bg-slate-100/80 text-slate-600 dark:bg-slate-800/80 dark:text-slate-300">
+                <thead class="bg-lab-100/90 text-lab-600 dark:bg-lab-850 dark:text-lab-300">
                   <tr>
                     <th class="px-4 py-2.5 text-start font-semibold">{t('toolsCheckerTarget')}</th>
                     <th class="px-4 py-2.5 text-start font-semibold">{t('toolsCheckerStatus')}</th>
                     <th class="px-4 py-2.5 text-start font-semibold">{t('toolsCheckerLatency')}</th>
                   </tr>
                 </thead>
-                <tbody class="divide-y divide-slate-200 dark:divide-slate-800">
+                <tbody class="divide-y divide-lab-200 dark:divide-lab-800">
                   {results.map((r) => (
-                    <tr key={r.target} class="bg-white/60 dark:bg-slate-950/40">
-                      <td class="px-4 py-2.5 font-mono text-slate-800 dark:text-slate-200" dir="ltr">
+                    <tr key={r.target} class="bg-white/70 dark:bg-lab-950/50">
+                      <td class="px-4 py-2.5 font-mono text-lab-800 dark:text-lab-200" dir="ltr">
                         {r.target}
                       </td>
                       <td class="px-4 py-2.5">
                         {r.ok ? (
-                          <span class="badge-pill bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                          <span class="badge-pill bg-brand-500/15 text-brand-700 dark:text-brand-300">
                             <CheckCircle2 class="h-3.5 w-3.5" />
                             {t('toolsCheckerOnline')}
                           </span>
@@ -410,7 +430,7 @@ export function ToolsPage({
                           </span>
                         )}
                       </td>
-                      <td class="px-4 py-2.5 font-mono font-semibold text-slate-700 dark:text-slate-300">
+                      <td class="px-4 py-2.5 font-mono font-semibold tabular-nums text-lab-700 dark:text-lab-300">
                         {r.latencyMs} ms
                       </td>
                     </tr>
@@ -424,13 +444,16 @@ export function ToolsPage({
 
       {/* Telegram Bot & Secured Webhook */}
       <Card
+        id="tools-telegram"
         title={t('toolsTgCard')}
-        description={t('toolsTgDesc')}
-        icon={<Send class="h-5 w-5" />}
+        tooltip={t('toolsTgDesc')}
+        elementSymbol="Te"
+        elementNumber="52"
+        elementTone="crystal"
         actions={
           <div class="flex flex-wrap items-center gap-1.5">
             {tgConfig && (
-              <span class="rounded-md bg-slate-200/80 px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+              <span class="rounded-md bg-lab-200/80 px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-lab-700 dark:bg-lab-800 dark:text-lab-300">
                 {tgConfig.source === 'kv'
                   ? 'KV'
                   : tgConfig.source === 'env'
@@ -441,10 +464,10 @@ export function ToolsPage({
             <span
               class={`badge-pill text-[11px] ${
                 tgConfig?.ready
-                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                  ? 'bg-brand-500/15 text-brand-700 dark:text-brand-300'
                   : tgConfig?.enabled
-                    ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
-                    : 'bg-slate-200/80 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                    ? 'bg-hazmat-500/15 text-hazmat-700 dark:text-hazmat-300'
+                    : 'bg-lab-200/80 text-lab-600 dark:bg-lab-800 dark:text-lab-400'
               }`}
             >
               <ShieldCheck class="h-3.5 w-3.5" />
@@ -458,23 +481,27 @@ export function ToolsPage({
         }
       >
         <div class="space-y-5">
-          {!kvBound && (
-            <div class="flex items-start gap-3 rounded-2xl border border-amber-500/35 bg-amber-50/90 p-3.5 text-amber-950 dark:bg-amber-950/40 dark:text-amber-200">
-              <AlertTriangle class="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
-              <p class="text-xs leading-relaxed">{t('toolsTgStatelessWarn')}</p>
-            </div>
-          )}
+          <div class="flex flex-wrap items-center gap-2">
+            {!kvBound && (
+              <div class="inline-flex items-center gap-2 rounded-xl border border-hazmat-500/35 bg-hazmat-50/90 px-3 py-2 text-xs font-medium text-hazmat-950 dark:bg-hazmat-950/40 dark:text-hazmat-200">
+                <AlertTriangle class="h-3.5 w-3.5 shrink-0 text-hazmat-500" />
+                <span>{t('toolsTgStatelessShort')}</span>
+                <InfoTooltip content={t('toolsTgStatelessWarn')} tone="warning" />
+              </div>
+            )}
 
-          <div class="flex items-start gap-3 rounded-2xl border border-sky-500/30 bg-sky-50/75 p-3.5 text-sky-950 dark:bg-sky-950/35 dark:text-sky-200">
-            <ShieldCheck class="mt-0.5 h-4 w-4 shrink-0 text-sky-500" />
-            <p class="text-xs leading-relaxed">{t('toolsTgSecurityNote')}</p>
+            <div class="inline-flex items-center gap-2 rounded-xl border border-crystal-500/30 bg-crystal-50/80 px-3 py-2 text-xs font-medium text-lab-800 dark:bg-crystal-950/35 dark:text-crystal-200">
+              <ShieldCheck class="h-3.5 w-3.5 shrink-0 text-crystal-500" />
+              <span>{t('toolsTgSecurityShort')}</span>
+              <InfoTooltip content={t('toolsTgSecurityNote')} />
+            </div>
           </div>
 
           <ToggleSwitch
             checked={tgEnabled}
             onChange={setTgEnabled}
             label={t('toolsTgEnable')}
-            description={t('toolsTgEnableDesc')}
+            tooltip={t('toolsTgEnableDesc')}
             disabled={!kvBound}
           />
 
@@ -491,8 +518,9 @@ export function ToolsPage({
                 hint={
                   tgConfig?.hasBotToken
                     ? `${t('toolsTgBotTokenStoredHint')} (${tgConfig.maskedBotToken})`
-                    : t('toolsTgBotTokenHint')
+                    : undefined
                 }
+                tooltip={t('toolsTgBotTokenHint')}
                 error={tgErrors.telegramBotToken}
                 disabled={!kvBound}
                 mono
@@ -503,7 +531,7 @@ export function ToolsPage({
                   type="button"
                   disabled={tgSaving}
                   onClick={() => void handleClearTelegramToken()}
-                  class="text-xs font-semibold text-rose-600 transition hover:text-rose-500 dark:text-rose-400"
+                  class="text-xs font-semibold text-rose-600 transition-colors hover:text-rose-500 dark:text-rose-400"
                 >
                   {t('toolsTgClearTokenBtn')}
                 </button>
@@ -511,9 +539,12 @@ export function ToolsPage({
             </div>
 
             <div class="space-y-1.5">
-              <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                {t('toolsTgAllowedChatIds')}
-              </label>
+              <span class="inline-flex items-center gap-1.5">
+                <label class="block text-xs font-semibold text-lab-700 dark:text-lab-200">
+                  {t('toolsTgAllowedChatIds')}
+                </label>
+                <InfoTooltip content={t('toolsTgAllowedChatIdsHint')} />
+              </span>
               <textarea
                 rows={3}
                 dir="ltr"
@@ -527,27 +558,23 @@ export function ToolsPage({
                     : ''
                 }`}
               />
-              {tgErrors.telegramAllowedChatIds ? (
+              {tgErrors.telegramAllowedChatIds && (
                 <p class="text-xs font-medium text-rose-500">{tgErrors.telegramAllowedChatIds}</p>
-              ) : (
-                <p class="text-xs text-slate-500 dark:text-slate-400">
-                  {t('toolsTgAllowedChatIdsHint')}
-                </p>
               )}
             </div>
           </div>
 
           {/* Webhook URL & Secret Status */}
-          <div class="space-y-2 rounded-xl border border-slate-200/80 bg-slate-50/75 p-3.5 dark:border-slate-800 dark:bg-slate-950/50">
+          <div class="lab-subcard space-y-2 p-3.5">
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <span class="text-xs font-semibold text-slate-700 dark:text-slate-300">
+              <span class="text-xs font-semibold text-lab-700 dark:text-lab-200">
                 {t('toolsTgWebhookUrlLabel')}
               </span>
               <span
                 class={`badge-pill text-[11px] ${
                   tgConfig?.hasWebhookSecret
-                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                    : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                    ? 'bg-brand-500/15 text-brand-700 dark:text-brand-300'
+                    : 'bg-hazmat-500/15 text-hazmat-700 dark:text-hazmat-300'
                 }`}
               >
                 {tgConfig?.hasWebhookSecret
@@ -558,7 +585,7 @@ export function ToolsPage({
             <div class="flex min-w-0 items-center gap-2">
               <code
                 dir="ltr"
-                class="min-w-0 flex-1 truncate rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-left font-mono text-xs text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300"
+                class="min-w-0 flex-1 truncate rounded-lg border border-lab-200 bg-white px-2.5 py-1.5 text-left font-mono text-xs text-lab-700 dark:border-lab-800 dark:bg-lab-900 dark:text-lab-300"
               >
                 {tgConfig?.webhookUrl || `${window.location.origin}/api/telegram/webhook`}
               </code>
@@ -584,19 +611,19 @@ export function ToolsPage({
               <span>{tgSaving ? t('saving') : t('toolsTgSaveBtn')}</span>
             </button>
 
-            <label class="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+            <label class="inline-flex cursor-pointer items-center gap-2 text-xs text-lab-600 dark:text-lab-300">
               <input
                 type="checkbox"
                 checked={tgDropPending}
                 onChange={(e) => setTgDropPending((e.currentTarget as HTMLInputElement).checked)}
-                class="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500 dark:border-slate-700"
+                class="h-4 w-4 rounded border-lab-300 text-brand-600 focus:ring-brand-500 dark:border-lab-700"
               />
               <span>{t('toolsTgDropPending')}</span>
             </label>
           </div>
 
           {/* Webhook Lifecycle Actions */}
-          <div class="flex flex-wrap items-center gap-2 border-t border-slate-200/80 pt-4 dark:border-slate-800">
+          <div class="flex flex-wrap items-center gap-2 border-t border-lab-200/80 pt-4 dark:border-lab-800">
             <button
               type="button"
               disabled={tgActionBusy !== null || !tgConfig?.hasBotToken}
@@ -659,16 +686,16 @@ export function ToolsPage({
           </div>
 
           {tgWebhookInfo && (
-            <div class="space-y-2 rounded-xl border border-slate-200 bg-white/75 p-3.5 text-xs dark:border-slate-800 dark:bg-slate-900/70">
+            <div class="lab-subcard space-y-2 p-3.5 text-xs">
               <div class="flex flex-wrap items-center justify-between gap-2">
-                <span class="font-bold text-slate-800 dark:text-slate-200">
+                <span class="font-bold text-lab-800 dark:text-lab-200">
                   {t('toolsTgWebhookInfoTitle')}
                 </span>
                 <span
                   class={`badge-pill text-[11px] ${
                     tgWebhookInfo.matchesCurrentHost
-                      ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                      : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                      ? 'bg-brand-500/15 text-brand-700 dark:text-brand-300'
+                      : 'bg-hazmat-500/15 text-hazmat-700 dark:text-hazmat-300'
                   }`}
                 >
                   {tgWebhookInfo.matchesCurrentHost
@@ -678,18 +705,18 @@ export function ToolsPage({
               </div>
               <div class="grid gap-2 sm:grid-cols-2">
                 <div>
-                  <span class="text-slate-500 dark:text-slate-400">
+                  <span class="text-lab-500 dark:text-lab-400">
                     {t('toolsTgRegisteredUrl')}:{' '}
                   </span>
-                  <code class="break-all font-mono text-slate-800 dark:text-slate-200" dir="ltr">
+                  <code class="break-all font-mono text-lab-800 dark:text-lab-200" dir="ltr">
                     {tgWebhookInfo.url || t('toolsTgNotRegistered')}
                   </code>
                 </div>
                 <div>
-                  <span class="text-slate-500 dark:text-slate-400">
+                  <span class="text-lab-500 dark:text-lab-400">
                     {t('toolsTgPendingUpdates')}:{' '}
                   </span>
-                  <span class="font-mono font-semibold text-slate-800 dark:text-slate-200">
+                  <span class="font-mono font-semibold tabular-nums text-lab-800 dark:text-lab-200">
                     {tgWebhookInfo.pendingUpdateCount}
                   </span>
                 </div>
@@ -707,185 +734,205 @@ export function ToolsPage({
         </div>
       </Card>
 
-      {/* Camouflage Settings */}
-      <Card title={t('toolsCamoCard')} icon={<EyeOff class="h-5 w-5" />}>
-        <div class="grid gap-5 md:grid-cols-2">
-          <SelectInput
-            label={t('toolsCamoMode')}
-            value={settings.camouflage.mode}
-            onChange={(mode) => updateCamo({ mode: mode as CamouflageMode })}
-            options={[
-              { value: 'template', label: t('toolsCamoTemplate') },
-              { value: 'reverse-proxy', label: t('toolsCamoReverseProxy') },
-            ]}
-          />
-
-          {settings.camouflage.mode === 'template' ? (
+      {/* Camouflage (5 cols) + Backup & Restore (7 cols) */}
+      <div class="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <Card
+          id="tools-camo"
+          className="lg:col-span-5"
+          title={t('toolsCamoCard')}
+          elementSymbol="Cm"
+          elementNumber="96"
+        >
+          <div class="space-y-4">
             <SelectInput
-              label={t('toolsCamoTemplateName')}
-              value={settings.camouflage.templateName}
-              onChange={(templateName) =>
-                updateCamo({ templateName: templateName as CamouflageTemplate })
-              }
+              label={t('toolsCamoMode')}
+              value={settings.camouflage.mode}
+              onChange={(mode) => updateCamo({ mode: mode as CamouflageMode })}
               options={[
-                { value: 'blog', label: t('toolsCamoBlog') },
-                { value: 'maintenance', label: t('toolsCamoMaintenance') },
-                { value: 'nginx', label: t('toolsCamoNginx') },
+                { value: 'template', label: t('toolsCamoTemplate') },
+                { value: 'reverse-proxy', label: t('toolsCamoReverseProxy') },
               ]}
             />
-          ) : (
-            <TextInput
-              label={t('toolsCamoFallbackUrl')}
-              type="url"
-              value={settings.camouflage.fallbackUrl}
-              onChange={(fallbackUrl) => updateCamo({ fallbackUrl })}
-              placeholder="https://example.com"
-              hint={t('toolsCamoFallbackHint')}
-              error={errors.fallbackUrl}
-              mono
-              ltr
-            />
-          )}
-        </div>
-      </Card>
 
-      {/* Backup & Restore */}
-      <Card
-        title={t('toolsBackupCard')}
-        icon={<Download class="h-5 w-5" />}
-        actions={
-          <button
-            type="button"
-            disabled={exporting}
-            onClick={handleExport}
-            class="btn-primary text-xs"
-          >
-            <Download class="h-3.5 w-3.5" />
-            <span>{t('toolsExportBtn')}</span>
-          </button>
-        }
-      >
-        <div class="space-y-3">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">
-              {t('toolsImportLabel')}
-            </label>
-            <label class="btn-secondary cursor-pointer text-xs">
-              <Upload class="h-3.5 w-3.5" />
-              <span>{t('toolsImportFileBtn')}</span>
-              <input
-                type="file"
-                accept=".json,application/json"
-                onChange={handleFileUpload}
-                class="hidden"
+            {settings.camouflage.mode === 'template' ? (
+              <SelectInput
+                label={t('toolsCamoTemplateName')}
+                value={settings.camouflage.templateName}
+                onChange={(templateName) =>
+                  updateCamo({ templateName: templateName as CamouflageTemplate })
+                }
+                options={[
+                  { value: 'blog', label: t('toolsCamoBlog') },
+                  { value: 'maintenance', label: t('toolsCamoMaintenance') },
+                  { value: 'nginx', label: t('toolsCamoNginx') },
+                ]}
               />
-            </label>
+            ) : (
+              <TextInput
+                label={t('toolsCamoFallbackUrl')}
+                type="url"
+                value={settings.camouflage.fallbackUrl}
+                onChange={(fallbackUrl) => updateCamo({ fallbackUrl })}
+                placeholder="https://example.com"
+                tooltip={t('toolsCamoFallbackHint')}
+                error={errors.fallbackUrl}
+                mono
+                ltr
+              />
+            )}
           </div>
+        </Card>
 
-          <textarea
-            rows={4}
-            dir="ltr"
-            value={importJson}
-            placeholder={t('toolsImportPastePlaceholder')}
-            onInput={(e) => setImportJson((e.currentTarget as HTMLTextAreaElement).value)}
-            class="input-field font-mono text-xs"
-          />
-
-          <button
-            type="button"
-            disabled={importing || !importJson.trim()}
-            onClick={handleImport}
-            class="btn-secondary text-xs"
-          >
-            <Upload class="h-3.5 w-3.5" />
-            <span>{importing ? t('loading') : t('toolsImportApplyBtn')}</span>
-          </button>
-        </div>
-      </Card>
-
-      {/* Change Admin Password */}
-      <Card title={t('toolsPasswordCard')} icon={<KeyRound class="h-5 w-5" />}>
-        <form onSubmit={handleChangePassword} class="space-y-4">
-          <div class="grid gap-4 md:grid-cols-3">
-            <TextInput
-              label={t('toolsCurrentPassword')}
-              type="password"
-              value={currentPassword}
-              onChange={setCurrentPassword}
-              ltr
-            />
-            <TextInput
-              label={t('toolsNewPassword')}
-              type="password"
-              value={newPassword}
-              onChange={setNewPassword}
-              ltr
-            />
-            <TextInput
-              label={t('toolsConfirmNewPassword')}
-              type="password"
-              value={confirmNewPassword}
-              onChange={setConfirmNewPassword}
-              ltr
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={changingPass || !currentPassword || !newPassword}
-            class="btn-primary text-xs"
-          >
-            <KeyRound class="h-3.5 w-3.5" />
-            <span>{changingPass ? t('saving') : t('toolsChangePasswordBtn')}</span>
-          </button>
-        </form>
-      </Card>
-
-      {/* Danger Zone: Factory Reset */}
-      <Card
-        title={t('toolsDangerCard')}
-        icon={<AlertOctagon class="h-5 w-5 text-rose-500" />}
-        className="border-rose-500/30 dark:border-rose-500/30"
-      >
-        <div class="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h3 class="text-sm font-bold text-slate-900 dark:text-white">{t('toolsResetTitle')}</h3>
-            <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{t('toolsResetDesc')}</p>
-          </div>
-
-          {!confirmingReset ? (
+        <Card
+          id="tools-backup"
+          className="lg:col-span-7"
+          title={t('toolsBackupCard')}
+          elementSymbol="Bk"
+          elementNumber="97"
+          actions={
             <button
               type="button"
-              onClick={() => setConfirmingReset(true)}
-              class="btn-danger text-xs"
+              disabled={exporting}
+              onClick={handleExport}
+              class="btn-primary text-xs"
             >
-              <RotateCcw class="h-3.5 w-3.5" />
-              <span>{t('toolsResetBtn')}</span>
+              <Download class="h-3.5 w-3.5" />
+              <span>{t('toolsExportBtn')}</span>
             </button>
-          ) : (
-            <div class="flex flex-wrap items-center gap-2 rounded-xl border border-rose-500/40 bg-rose-50/90 p-3 dark:bg-rose-950/40">
-              <span class="text-xs font-semibold text-rose-700 dark:text-rose-300">
-                {t('toolsResetConfirmPrompt')}
-              </span>
-              <button
-                type="button"
-                disabled={resetting}
-                onClick={handleFactoryReset}
-                class="btn-danger px-3 py-1.5 text-xs"
-              >
-                {resetting ? t('loading') : t('confirm')}
-              </button>
-              <button
-                type="button"
-                disabled={resetting}
-                onClick={() => setConfirmingReset(false)}
-                class="btn-secondary px-3 py-1.5 text-xs"
-              >
-                {t('cancel')}
-              </button>
+          }
+        >
+          <div class="space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <label class="text-xs font-semibold text-lab-700 dark:text-lab-200">
+                {t('toolsImportLabel')}
+              </label>
+              <label class="btn-secondary cursor-pointer text-xs">
+                <Upload class="h-3.5 w-3.5" />
+                <span>{t('toolsImportFileBtn')}</span>
+                <input
+                  type="file"
+                  accept=".json,application/json"
+                  onChange={handleFileUpload}
+                  class="hidden"
+                />
+              </label>
             </div>
-          )}
-        </div>
-      </Card>
+
+            <textarea
+              rows={4}
+              dir="ltr"
+              value={importJson}
+              placeholder={t('toolsImportPastePlaceholder')}
+              onInput={(e) => setImportJson((e.currentTarget as HTMLTextAreaElement).value)}
+              class="input-field font-mono text-xs"
+            />
+
+            <button
+              type="button"
+              disabled={importing || !importJson.trim()}
+              onClick={handleImport}
+              class="btn-secondary text-xs"
+            >
+              <Upload class="h-3.5 w-3.5" />
+              <span>{importing ? t('loading') : t('toolsImportApplyBtn')}</span>
+            </button>
+          </div>
+        </Card>
+      </div>
+
+      {/* Password (8 cols) + Danger Zone (4 cols) */}
+      <div id="tools-security" class="grid scroll-mt-20 grid-cols-1 gap-5 lg:grid-cols-12">
+        <Card
+          className="lg:col-span-8"
+          title={t('toolsPasswordCard')}
+          elementSymbol="Pb"
+          elementNumber="82"
+        >
+          <form onSubmit={handleChangePassword} class="space-y-4">
+            <div class="grid gap-4 sm:grid-cols-3">
+              <TextInput
+                label={t('toolsCurrentPassword')}
+                type="password"
+                value={currentPassword}
+                onChange={setCurrentPassword}
+                ltr
+              />
+              <TextInput
+                label={t('toolsNewPassword')}
+                type="password"
+                value={newPassword}
+                onChange={setNewPassword}
+                ltr
+              />
+              <TextInput
+                label={t('toolsConfirmNewPassword')}
+                type="password"
+                value={confirmNewPassword}
+                onChange={setConfirmNewPassword}
+                ltr
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={changingPass || !currentPassword || !newPassword}
+              class="btn-primary text-xs"
+            >
+              <KeyRound class="h-3.5 w-3.5" />
+              <span>{changingPass ? t('saving') : t('toolsChangePasswordBtn')}</span>
+            </button>
+          </form>
+        </Card>
+
+        <Card
+          className="border-rose-500/35 dark:border-rose-500/35 lg:col-span-4"
+          title={t('toolsDangerCard')}
+          icon={<AlertOctagon class="h-5 w-5 text-rose-500" />}
+        >
+          <div class="space-y-4">
+            <div class="flex items-center gap-2">
+              <h3 class="text-sm font-bold text-lab-950 dark:text-lab-50">
+                {t('toolsResetTitle')}
+              </h3>
+              <InfoTooltip content={t('toolsResetDesc')} tone="warning" />
+            </div>
+
+            {!confirmingReset ? (
+              <button
+                type="button"
+                onClick={() => setConfirmingReset(true)}
+                class="btn-danger w-full text-xs"
+              >
+                <RotateCcw class="h-3.5 w-3.5" />
+                <span>{t('toolsResetBtn')}</span>
+              </button>
+            ) : (
+              <div class="space-y-2.5 rounded-md border border-rose-500/40 bg-rose-50/90 p-3 dark:bg-rose-950/40">
+                <p class="text-xs font-semibold text-rose-700 dark:text-rose-300">
+                  {t('toolsResetConfirmPrompt')}
+                </p>
+                <div class="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={resetting}
+                    onClick={handleFactoryReset}
+                    class="btn-danger flex-1 px-3 py-1.5 text-xs"
+                  >
+                    {resetting ? t('loading') : t('confirm')}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={resetting}
+                    onClick={() => setConfirmingReset(false)}
+                    class="btn-secondary flex-1 px-3 py-1.5 text-xs"
+                  >
+                    {t('cancel')}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </Card>
+      </div>
     </div>
   );
 }

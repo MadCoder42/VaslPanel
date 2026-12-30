@@ -1,35 +1,70 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { useI18n } from '../i18n/context';
+import { ElementBadge, type ElementBadgeTone } from './ElementBadge';
+import { InfoTooltip } from './InfoTooltip';
 
 interface CardProps {
+  id?: string;
   title?: string;
   description?: string;
+  tooltip?: string;
+  tooltipTone?: 'info' | 'warning';
   icon?: ComponentChildren;
+  elementSymbol?: string;
+  elementNumber?: string | number;
+  elementTone?: ElementBadgeTone;
   actions?: ComponentChildren;
+  noPadding?: boolean;
   children: ComponentChildren;
   className?: string;
 }
 
-export function Card({ title, description, icon, actions, children, className = '' }: CardProps) {
+export function Card({
+  id,
+  title,
+  description,
+  tooltip,
+  tooltipTone = 'info',
+  icon,
+  elementSymbol,
+  elementNumber,
+  elementTone = 'emerald',
+  actions,
+  noPadding = false,
+  children,
+  className = '',
+}: CardProps) {
   return (
-    <section class={`glass-card min-w-0 overflow-hidden p-4 sm:p-6 ${className}`}>
+    <section id={id} class={`glass-card min-w-0 scroll-mt-20 overflow-hidden ${className}`}>
       {(title || actions) && (
-        <div class="mb-5 flex flex-wrap items-start justify-between gap-3">
-          <div class="flex min-w-0 flex-1 items-start gap-3">
-            {icon && (
-              <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-500/10 text-brand-600 dark:bg-brand-400/15 dark:text-brand-400">
-                {icon}
-              </div>
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-lab-200/85 bg-lab-50/75 px-4 py-3 dark:border-lab-800/90 dark:bg-lab-950/60 sm:px-5">
+          <div class="flex min-w-0 flex-1 items-center gap-3">
+            {elementSymbol ? (
+              <ElementBadge
+                symbol={elementSymbol}
+                number={elementNumber}
+                tone={elementTone}
+                size="md"
+              />
+            ) : (
+              icon && (
+                <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-brand-500/25 bg-brand-500/10 text-brand-700 dark:border-brand-400/25 dark:bg-brand-500/15 dark:text-brand-300">
+                  {icon}
+                </div>
+              )
             )}
             <div class="min-w-0 flex-1">
               {title && (
-                <h2 class="break-words text-base font-bold text-slate-900 dark:text-white">
-                  {title}
-                </h2>
+                <span class="flex flex-wrap items-center gap-1.5">
+                  <h2 class="break-words text-sm font-extrabold tracking-tight text-lab-950 dark:text-lab-50 sm:text-[15px]">
+                    {title}
+                  </h2>
+                  {tooltip && <InfoTooltip content={tooltip} tone={tooltipTone} />}
+                </span>
               )}
               {description && (
-                <p class="mt-0.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                <p class="mt-0.5 text-xs leading-relaxed text-lab-500 dark:text-lab-400">
                   {description}
                 </p>
               )}
@@ -38,7 +73,7 @@ export function Card({ title, description, icon, actions, children, className = 
           {actions && <div class="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
         </div>
       )}
-      {children}
+      <div class={noPadding ? '' : 'p-4 sm:p-5'}>{children}</div>
     </section>
   );
 }
@@ -48,6 +83,8 @@ interface ToggleSwitchProps {
   onChange: (checked: boolean) => void;
   label: string;
   description?: string;
+  tooltip?: string;
+  tooltipTone?: 'info' | 'warning';
   disabled?: boolean;
 }
 
@@ -56,37 +93,54 @@ export function ToggleSwitch({
   onChange,
   label,
   description,
+  tooltip,
+  tooltipTone = 'info',
   disabled = false,
 }: ToggleSwitchProps) {
   return (
     <label
-      class={`flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-slate-200/70 bg-slate-50/60 px-4 py-3 transition hover:border-slate-300 dark:border-slate-800/80 dark:bg-slate-950/40 dark:hover:border-slate-700 ${
-        disabled ? 'cursor-not-allowed opacity-60' : ''
-      }`}
+      class={`group relative flex cursor-pointer items-center justify-between gap-4 rounded-md border border-s-2 px-3.5 py-2.5 transition-[border-color,background-color] duration-150 ${
+        checked
+          ? 'border-lab-200/90 border-s-brand-500 bg-brand-500/[0.045] dark:border-lab-800 dark:border-s-brand-400 dark:bg-brand-500/[0.07]'
+          : 'border-lab-200/80 border-s-lab-300 bg-lab-50/60 hover:border-lab-300 dark:border-lab-800/90 dark:border-s-lab-700 dark:bg-lab-950/50 dark:hover:border-lab-700'
+      } ${disabled ? 'cursor-not-allowed opacity-55' : ''}`}
     >
       <div class="min-w-0">
-        <div class="text-sm font-semibold text-slate-800 dark:text-slate-100">{label}</div>
+        <span class="inline-flex items-center gap-1.5">
+          <span class="text-[13px] font-semibold text-lab-900 dark:text-lab-50">{label}</span>
+          {tooltip && <InfoTooltip content={tooltip} tone={tooltipTone} />}
+        </span>
         {description && (
-          <div class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{description}</div>
+          <div class="mt-0.5 text-xs text-lab-500 dark:text-lab-400">{description}</div>
         )}
       </div>
+
+      {/* Rectangular Precision Rocker Switch */}
       <button
         type="button"
         role="switch"
         aria-checked={checked}
         disabled={disabled}
         onClick={() => !disabled && onChange(!checked)}
-        class={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-brand-500/40 ${
-          checked ? 'bg-brand-600' : 'bg-slate-300 dark:bg-slate-700'
+        class={`relative inline-flex h-6 w-12 shrink-0 items-center rounded-[5px] border transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-brand-500/40 ${
+          checked
+            ? 'border-brand-500 bg-brand-600/90 dark:border-brand-400 dark:bg-brand-600'
+            : 'border-lab-300 bg-lab-200 dark:border-lab-700 dark:bg-lab-850'
         }`}
       >
         <span
-          class={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform duration-200 ${
+          class={`inline-flex h-4 w-5 transform items-center justify-center rounded-[3px] bg-white shadow-sm transition-transform duration-200 ${
             checked
-              ? 'ltr:translate-x-6 rtl:-translate-x-6'
-              : 'ltr:translate-x-1 rtl:-translate-x-1'
+              ? 'ltr:translate-x-[23px] rtl:-translate-x-[23px]'
+              : 'ltr:translate-x-[3px] rtl:-translate-x-[3px]'
           }`}
-        />
+        >
+          <span
+            class={`h-2 w-0.5 rounded-full transition-colors ${
+              checked ? 'bg-brand-500' : 'bg-lab-300 dark:bg-lab-400'
+            }`}
+          />
+        </span>
       </button>
     </label>
   );
@@ -98,6 +152,8 @@ interface TextInputProps {
   onChange: (value: string) => void;
   placeholder?: string;
   hint?: string;
+  tooltip?: string;
+  tooltipTone?: 'info' | 'warning';
   error?: string;
   type?: 'text' | 'password' | 'url';
   mono?: boolean;
@@ -112,6 +168,8 @@ export function TextInput({
   onChange,
   placeholder,
   hint,
+  tooltip,
+  tooltipTone = 'info',
   error,
   type = 'text',
   mono = false,
@@ -121,10 +179,13 @@ export function TextInput({
 }: TextInputProps) {
   return (
     <div class="space-y-1.5">
-      <div class="flex items-center justify-between gap-2">
-        <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">{label}</label>
+      <span class="flex items-center justify-between gap-2">
+        <span class="inline-flex items-center gap-1.5">
+          <label class="text-xs font-semibold text-lab-700 dark:text-lab-200">{label}</label>
+          {tooltip && <InfoTooltip content={tooltip} tone={tooltipTone} />}
+        </span>
         {rightSlot}
-      </div>
+      </span>
       <input
         type={type}
         value={value}
@@ -133,11 +194,11 @@ export function TextInput({
         dir={ltr ? 'ltr' : undefined}
         onInput={(e) => onChange((e.currentTarget as HTMLInputElement).value)}
         class={`input-field ${mono ? 'font-mono text-xs sm:text-sm' : ''} ${
-          error ? 'border-rose-500 focus:border-rose-500 focus:ring-rose-500/20' : ''
+          error ? 'border-rose-500 focus:border-rose-500 focus:shadow-[inset_0_-2px_0_0_#f43f5e]' : ''
         }`}
       />
       {error && <p class="text-xs font-medium text-rose-500">{error}</p>}
-      {!error && hint && <p class="text-xs text-slate-500 dark:text-slate-400">{hint}</p>}
+      {!error && hint && <p class="text-xs text-lab-500 dark:text-lab-400">{hint}</p>}
     </div>
   );
 }
@@ -150,6 +211,8 @@ interface NumberInputProps {
   max?: number;
   step?: number;
   hint?: string;
+  tooltip?: string;
+  tooltipTone?: 'info' | 'warning';
   error?: string;
   disabled?: boolean;
 }
@@ -162,12 +225,17 @@ export function NumberInput({
   max,
   step = 1,
   hint,
+  tooltip,
+  tooltipTone = 'info',
   error,
   disabled = false,
 }: NumberInputProps) {
   return (
     <div class="space-y-1.5">
-      <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300">{label}</label>
+      <span class="inline-flex items-center gap-1.5">
+        <label class="block text-xs font-semibold text-lab-700 dark:text-lab-200">{label}</label>
+        {tooltip && <InfoTooltip content={tooltip} tone={tooltipTone} />}
+      </span>
       <input
         type="number"
         dir="ltr"
@@ -180,12 +248,12 @@ export function NumberInput({
           const parsed = Number((e.currentTarget as HTMLInputElement).value);
           onChange(Number.isFinite(parsed) ? parsed : 0);
         }}
-        class={`input-field font-mono ${
-          error ? 'border-rose-500 focus:border-rose-500 focus:ring-rose-500/20' : ''
+        class={`input-field font-mono tabular-nums ${
+          error ? 'border-rose-500 focus:border-rose-500 focus:shadow-[inset_0_-2px_0_0_#f43f5e]' : ''
         }`}
       />
       {error && <p class="text-xs font-medium text-rose-500">{error}</p>}
-      {!error && hint && <p class="text-xs text-slate-500 dark:text-slate-400">{hint}</p>}
+      {!error && hint && <p class="text-xs text-lab-500 dark:text-lab-400">{hint}</p>}
     </div>
   );
 }
@@ -201,6 +269,8 @@ interface SelectInputProps {
   onChange: (value: string) => void;
   options: SelectOption[];
   hint?: string;
+  tooltip?: string;
+  tooltipTone?: 'info' | 'warning';
   error?: string;
   disabled?: boolean;
 }
@@ -211,18 +281,23 @@ export function SelectInput({
   onChange,
   options,
   hint,
+  tooltip,
+  tooltipTone = 'info',
   error,
   disabled = false,
 }: SelectInputProps) {
   return (
     <div class="space-y-1.5">
-      <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300">{label}</label>
+      <span class="inline-flex items-center gap-1.5">
+        <label class="block text-xs font-semibold text-lab-700 dark:text-lab-200">{label}</label>
+        {tooltip && <InfoTooltip content={tooltip} tone={tooltipTone} />}
+      </span>
       <select
         value={value}
         disabled={disabled}
         onChange={(e) => onChange((e.currentTarget as HTMLSelectElement).value)}
         class={`input-field ${
-          error ? 'border-rose-500 focus:border-rose-500 focus:ring-rose-500/20' : ''
+          error ? 'border-rose-500 focus:border-rose-500 focus:shadow-[inset_0_-2px_0_0_#f43f5e]' : ''
         }`}
       >
         {options.map((opt) => (
@@ -232,7 +307,7 @@ export function SelectInput({
         ))}
       </select>
       {error && <p class="text-xs font-medium text-rose-500">{error}</p>}
-      {!error && hint && <p class="text-xs text-slate-500 dark:text-slate-400">{hint}</p>}
+      {!error && hint && <p class="text-xs text-lab-500 dark:text-lab-400">{hint}</p>}
     </div>
   );
 }
@@ -243,6 +318,8 @@ interface TagListInputProps {
   onChange: (values: string[]) => void;
   placeholder?: string;
   hint?: string;
+  tooltip?: string;
+  tooltipTone?: 'info' | 'warning';
   error?: string;
   rows?: number;
 }
@@ -260,6 +337,8 @@ export function TagListInput({
   onChange,
   placeholder,
   hint,
+  tooltip,
+  tooltipTone = 'info',
   error,
   rows = 4,
 }: TagListInputProps) {
@@ -278,12 +357,15 @@ export function TagListInput({
 
   return (
     <div class="space-y-1.5">
-      <div class="flex items-center justify-between gap-2">
-        <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">{label}</label>
-        <span class="badge-pill bg-slate-200/80 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+      <span class="flex items-center justify-between gap-2">
+        <span class="inline-flex items-center gap-1.5">
+          <label class="text-xs font-semibold text-lab-700 dark:text-lab-200">{label}</label>
+          {tooltip && <InfoTooltip content={tooltip} tone={tooltipTone} />}
+        </span>
+        <span class="badge-pill border border-lab-200 bg-lab-100/90 font-mono tabular-nums text-lab-700 dark:border-lab-700 dark:bg-lab-850 dark:text-lab-300">
           {values.length} {t('itemsCount')}
         </span>
-      </div>
+      </span>
       <textarea
         rows={rows}
         dir="ltr"
@@ -295,11 +377,11 @@ export function TagListInput({
           onChange(parseTagList(nextRaw));
         }}
         class={`input-field font-mono text-xs leading-relaxed ${
-          error ? 'border-rose-500 focus:border-rose-500 focus:ring-rose-500/20' : ''
+          error ? 'border-rose-500 focus:border-rose-500 focus:shadow-[inset_0_-2px_0_0_#f43f5e]' : ''
         }`}
       />
       {error && <p class="text-xs font-medium text-rose-500">{error}</p>}
-      {!error && hint && <p class="text-xs text-slate-500 dark:text-slate-400">{hint}</p>}
+      {!error && hint && <p class="text-xs text-lab-500 dark:text-lab-400">{hint}</p>}
     </div>
   );
 }
@@ -310,6 +392,8 @@ interface PortSelectorProps {
   selected: number[];
   onChange: (next: number[]) => void;
   hint?: string;
+  tooltip?: string;
+  tooltipTone?: 'info' | 'warning';
   error?: string;
   disabled?: boolean;
 }
@@ -320,6 +404,8 @@ export function PortSelector({
   selected,
   onChange,
   hint,
+  tooltip,
+  tooltipTone = 'info',
   error,
   disabled = false,
 }: PortSelectorProps) {
@@ -336,8 +422,11 @@ export function PortSelector({
 
   return (
     <div class="space-y-2">
-      <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300">{label}</label>
-      <div class="flex flex-wrap gap-2">
+      <span class="inline-flex items-center gap-1.5">
+        <label class="block text-xs font-semibold text-lab-700 dark:text-lab-200">{label}</label>
+        {tooltip && <InfoTooltip content={tooltip} tone={tooltipTone} />}
+      </span>
+      <div class="flex flex-wrap gap-1.5">
         {ports.map((port) => {
           const isActive = selectedSet.has(port);
           return (
@@ -346,19 +435,24 @@ export function PortSelector({
               type="button"
               disabled={disabled}
               onClick={() => togglePort(port)}
-              class={`rounded-xl border px-3.5 py-1.5 font-mono text-xs font-semibold transition-all ${
+              class={`lab-preset-btn tabular-nums ${
                 isActive
-                  ? 'border-brand-500 bg-brand-600 text-white shadow-sm shadow-brand-600/25'
-                  : 'border-slate-300 bg-white text-slate-700 hover:border-brand-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-brand-500'
+                  ? 'border-brand-500 bg-brand-600/15 text-brand-800 dark:border-brand-400 dark:bg-brand-500/20 dark:text-brand-200'
+                  : 'border-lab-300 bg-white text-lab-600 hover:border-brand-400 dark:border-lab-700 dark:bg-lab-950/70 dark:text-lab-400 dark:hover:border-brand-500'
               } ${disabled ? 'cursor-not-allowed opacity-50' : ''}`}
             >
-              {port}
+              <span
+                class={`h-1.5 w-1.5 rounded-full transition-colors ${
+                  isActive ? 'bg-brand-500 dark:bg-brand-400' : 'bg-lab-300 dark:bg-lab-700'
+                }`}
+              />
+              <span>{port}</span>
             </button>
           );
         })}
       </div>
       {error && <p class="text-xs font-medium text-rose-500">{error}</p>}
-      {!error && hint && <p class="text-xs text-slate-500 dark:text-slate-400">{hint}</p>}
+      {!error && hint && <p class="text-xs text-lab-500 dark:text-lab-400">{hint}</p>}
     </div>
   );
 }

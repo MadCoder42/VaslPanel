@@ -626,4 +626,55 @@ describe('Vasl Panel Frontend UI (@testing-library/preact + jsdom)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Check Status' }));
     await screen.findByText('Matches Current Host');
   });
+
+  it('supports desktop sidebar collapse persistence, mobile bottom tab navigation, InfoTooltip popover, and Subscriptions category filters', async () => {
+    const settings = createDefaultSettings();
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/status') return jsonOk(makeStatus());
+      if (url === '/api/settings') return jsonOk(settings);
+      if (url === '/api/subscriptions/info') return jsonOk(makeSubs());
+      return new Response('Not Found', { status: 404 });
+    });
+
+    render(<App />);
+    await screen.findByText('System Overview');
+
+    // Desktop sidebar collapse & persistence
+    const collapseBtn = screen.getByRole('button', { name: 'Collapse sidebar' });
+    fireEvent.click(collapseBtn);
+    await waitFor(() => {
+      expect(localStorage.getItem('vasl_sidebar_collapsed')).toBe('1');
+      expect(screen.getByRole('button', { name: 'Expand sidebar' })).toBeTruthy();
+    });
+
+    // Navigate via mobile bottom tab bar (role="tab") to Subscriptions
+    fireEvent.click(screen.getByRole('tab', { name: 'Subscriptions' }));
+    await screen.findByText('Subscriptions Hub');
+
+    // Category filter narrows visible groups to Clash only
+    fireEvent.click(screen.getByRole('tab', { name: 'Clash' }));
+    await waitFor(() => {
+      expect(screen.getByText('Clash Meta / Mihomo / FlClash')).toBeTruthy();
+      expect(screen.queryByText('WireGuard / AmneziaWG')).toBeNull();
+    });
+
+    // Reset filter back to All
+    fireEvent.click(screen.getByRole('tab', { name: 'All' }));
+    await screen.findByText('WireGuard / AmneziaWG');
+
+    // Open interactive InfoTooltip via click/tap and close with Escape
+    const infoTriggers = screen.getAllByRole('button', { name: 'More info' });
+    expect(infoTriggers.length).toBeGreaterThan(0);
+    fireEvent.click(infoTriggers[0]);
+    await waitFor(() => {
+      expect(screen.getByRole('tooltip')).toBeTruthy();
+    });
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByRole('tooltip')).toBeNull();
+    });
+  });
 });

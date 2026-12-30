@@ -17,17 +17,7 @@ import type {
   PsiphonTactics,
 } from '@shared/types';
 import { normalizeCipherSuites } from '@shared/validators';
-import {
-  AlertTriangle,
-  Braces,
-  Fingerprint,
-  Globe,
-  Info,
-  Layers,
-  RadioTower,
-  Shield,
-  Waypoints,
-} from 'lucide-preact';
+import { AlertTriangle, Info } from 'lucide-preact';
 import {
   Card,
   NumberInput,
@@ -35,6 +25,7 @@ import {
   TextInput,
   ToggleSwitch,
 } from '../components/FormControls';
+import { InfoTooltip } from '../components/InfoTooltip';
 import { useI18n } from '../i18n/context';
 
 interface AntiDpiPageProps {
@@ -80,10 +71,10 @@ const CANONICAL_FINAL_MASK_PRESETS = FINAL_MASK_PRESETS.map((preset) => ({
 }));
 
 const presetButtonClass = (isActive: boolean, disabled: boolean) =>
-  `rounded-xl border px-3 py-1.5 font-mono text-xs font-semibold transition-all ${
+  `lab-preset-btn ${
     isActive
-      ? 'border-brand-500 bg-brand-600 text-white shadow-sm shadow-brand-600/25'
-      : 'border-slate-300 bg-white text-slate-700 hover:border-brand-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-brand-500'
+      ? 'border-brand-500 bg-brand-600/15 text-brand-800 dark:border-brand-400 dark:bg-brand-500/20 dark:text-brand-200'
+      : 'border-lab-300 bg-white text-lab-700 hover:border-brand-400 dark:border-lab-700 dark:bg-lab-950/70 dark:text-lab-300 dark:hover:border-brand-500'
   } ${disabled ? 'cursor-not-allowed opacity-50' : ''}`;
 
 export function AntiDpiPage({ settings, errors, onChange }: AntiDpiPageProps) {
@@ -168,233 +159,279 @@ export function AntiDpiPage({ settings, errors, onChange }: AntiDpiPageProps) {
   const normalizedCurrentCipherSuites = normalizeCipherSuites(settings.antiDpiTls.cipherSuites);
   const canonicalCurrentFinalMask = toCanonicalJsonString(settings.finalMask.rawJson);
 
+  const jumpLinks = [
+    { id: 'dpi-fragment', symbol: 'Fr', label: 'Fragment' },
+    { id: 'dpi-dialmode', symbol: 'Sn', label: 'dialMode' },
+    { id: 'dpi-noise', symbol: 'No', label: 'Noise' },
+    { id: 'dpi-mux', symbol: 'Mo', label: 'Mux' },
+    { id: 'dpi-tls', symbol: 'Cs', label: 'Cipher Suites' },
+    { id: 'dpi-finalmask', symbol: 'Fm', label: 'finalMask' },
+    { id: 'dpi-psiphon', symbol: 'P', label: 'Psiphon' },
+  ];
+
   return (
-    <div class="space-y-6">
+    <div class="space-y-5">
       <div>
-        <h1 class="text-xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-2xl">
+        <h1 class="text-xl font-extrabold tracking-tight text-lab-950 dark:text-lab-50 sm:text-2xl">
           {t('dpiTitle')}
         </h1>
-        <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">{t('dpiDesc')}</p>
+        <p class="mt-0.5 text-sm text-lab-500 dark:text-lab-400">{t('dpiDesc')}</p>
       </div>
 
-      {/* Fragment */}
-      <Card title={t('dpiFragmentCard')} icon={<Shield class="h-5 w-5" />}>
-        <div class="space-y-5">
-          <ToggleSwitch
-            checked={settings.fragment.enabled}
-            onChange={(enabled) => updateFragment({ enabled })}
-            label={t('dpiFragmentEnable')}
-            description={t('dpiFragmentDesc')}
-          />
+      {/* Section Jump Bar */}
+      <div class="lab-jump-bar" aria-label="Section shortcuts">
+        {jumpLinks.map((item) => (
+          <a key={item.id} href={`#${item.id}`} class="lab-jump-chip">
+            <span class="rounded-[3px] bg-brand-500/15 px-1 font-mono text-[10px] font-bold text-brand-700 dark:text-brand-300">
+              {item.symbol}
+            </span>
+            <span>{item.label}</span>
+          </a>
+        ))}
+      </div>
 
-          <div class="grid gap-5 md:grid-cols-3">
-            <TextInput
-              label={t('dpiFragmentPackets')}
-              value={settings.fragment.packets}
-              onChange={(packets) => updateFragment({ packets })}
-              placeholder="tlshello"
-              hint={t('dpiFragmentPacketsHint')}
-              disabled={!settings.fragment.enabled}
-              mono
-              ltr
-              rightSlot={
-                <div class="flex items-center gap-1">
-                  {PACKET_PRESETS.map((preset) => (
-                    <button
-                      key={preset}
-                      type="button"
-                      disabled={!settings.fragment.enabled}
-                      onClick={() => updateFragment({ packets: preset })}
-                      class={`rounded-md px-1.5 py-0.5 font-mono text-[10px] font-semibold transition ${
-                        settings.fragment.packets === preset
-                          ? 'bg-brand-600 text-white'
-                          : 'bg-slate-200/80 text-slate-600 hover:bg-slate-300 dark:bg-slate-800 dark:text-slate-300'
-                      }`}
-                    >
-                      {preset}
-                    </button>
-                  ))}
-                </div>
-              }
+      {/* Row 1: Fragment (7 cols) + dialMode SNI-Spoof (5 cols) */}
+      <div class="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <Card
+          id="dpi-fragment"
+          className="lg:col-span-7"
+          title={t('dpiFragmentCard')}
+          elementSymbol="Fr"
+          elementNumber="87"
+        >
+          <div class="space-y-4">
+            <ToggleSwitch
+              checked={settings.fragment.enabled}
+              onChange={(enabled) => updateFragment({ enabled })}
+              label={t('dpiFragmentEnable')}
+              tooltip={t('dpiFragmentDesc')}
             />
 
-            <TextInput
-              label={t('dpiFragmentLength')}
-              value={settings.fragment.length}
-              onChange={(length) => updateFragment({ length })}
-              placeholder="100-200"
-              hint={t('dpiFragmentLengthHint')}
-              error={errors.fragmentLength}
-              disabled={!settings.fragment.enabled}
-              mono
-              ltr
-            />
+            <div class="grid gap-4 sm:grid-cols-2">
+              <div class="sm:col-span-2">
+                <TextInput
+                  label={t('dpiFragmentPackets')}
+                  value={settings.fragment.packets}
+                  onChange={(packets) => updateFragment({ packets })}
+                  placeholder="tlshello"
+                  tooltip={t('dpiFragmentPacketsHint')}
+                  disabled={!settings.fragment.enabled}
+                  mono
+                  ltr
+                  rightSlot={
+                    <div class="flex shrink-0 items-center gap-1" dir="ltr">
+                      {PACKET_PRESETS.map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          disabled={!settings.fragment.enabled}
+                          onClick={() => updateFragment({ packets: preset })}
+                          class={`whitespace-nowrap rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold transition-colors ${
+                            settings.fragment.packets === preset
+                              ? 'bg-brand-600 text-white'
+                              : 'bg-lab-200/80 text-lab-700 hover:bg-lab-300 dark:bg-lab-800 dark:text-lab-300'
+                          }`}
+                        >
+                          {preset}
+                        </button>
+                      ))}
+                    </div>
+                  }
+                />
+              </div>
 
-            <TextInput
-              label={t('dpiFragmentInterval')}
-              value={settings.fragment.interval}
-              onChange={(interval) => updateFragment({ interval })}
-              placeholder="10-20"
-              hint={t('dpiFragmentIntervalHint')}
-              error={errors.fragmentInterval}
-              disabled={!settings.fragment.enabled}
-              mono
-              ltr
-            />
-          </div>
-        </div>
-      </Card>
+              <TextInput
+                label={t('dpiFragmentLength')}
+                value={settings.fragment.length}
+                onChange={(length) => updateFragment({ length })}
+                placeholder="100-200"
+                tooltip={t('dpiFragmentLengthHint')}
+                error={errors.fragmentLength}
+                disabled={!settings.fragment.enabled}
+                mono
+                ltr
+              />
 
-      {/* Sockopt dialMode (SNI-Spoof) */}
-      <Card
-        title={t('dpiDialModeCard')}
-        description={t('dpiDialModeCardDesc')}
-        icon={<Waypoints class="h-5 w-5" />}
-      >
-        <div class="min-w-0 space-y-5">
-          <ToggleSwitch
-            checked={settings.dialMode.enabled}
-            onChange={(enabled) => updateDialMode({ enabled })}
-            label={t('dpiDialModeEnable')}
-            description={t('dpiDialModeDesc')}
-          />
-
-          <div class="min-w-0 space-y-2">
-            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-              {t('dpiDialModePresets')}
-            </label>
-            <div class="flex flex-wrap gap-1.5" dir="ltr">
-              {DIAL_MODE_PRESETS.map((preset) => {
-                const isActive = settings.dialMode.mode === preset.value;
-                const disabled = !settings.dialMode.enabled;
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    disabled={disabled}
-                    onClick={() => updateDialMode({ mode: preset.value })}
-                    class={presetButtonClass(isActive, disabled)}
-                  >
-                    {preset.label}
-                  </button>
-                );
-              })}
+              <TextInput
+                label={t('dpiFragmentInterval')}
+                value={settings.fragment.interval}
+                onChange={(interval) => updateFragment({ interval })}
+                placeholder="10-20"
+                tooltip={t('dpiFragmentIntervalHint')}
+                error={errors.fragmentInterval}
+                disabled={!settings.fragment.enabled}
+                mono
+                ltr
+              />
             </div>
           </div>
+        </Card>
 
-          <div class="max-w-md">
+        <Card
+          id="dpi-dialmode"
+          className="lg:col-span-5"
+          title={t('dpiDialModeCard')}
+          tooltip={t('dpiDialModeCardDesc')}
+          elementSymbol="Sn"
+          elementNumber="50"
+        >
+          <div class="min-w-0 space-y-4">
+            <ToggleSwitch
+              checked={settings.dialMode.enabled}
+              onChange={(enabled) => updateDialMode({ enabled })}
+              label={t('dpiDialModeEnable')}
+              tooltip={t('dpiDialModeDesc')}
+            />
+
+            <div class="min-w-0 space-y-1.5">
+              <label class="block text-xs font-semibold text-lab-700 dark:text-lab-200">
+                {t('dpiDialModePresets')}
+              </label>
+              <div class="flex flex-wrap gap-1.5" dir="ltr">
+                {DIAL_MODE_PRESETS.map((preset) => {
+                  const isActive = settings.dialMode.mode === preset.value;
+                  const disabled = !settings.dialMode.enabled;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => updateDialMode({ mode: preset.value })}
+                      class={presetButtonClass(isActive, disabled)}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <TextInput
               label={t('dpiDialModeLabel')}
               value={settings.dialMode.mode}
               onChange={(mode) => updateDialMode({ mode })}
               placeholder={t('dpiDialModePlaceholder')}
-              hint={t('dpiDialModeHint')}
+              tooltip={t('dpiDialModeHint')}
               error={errors.dialMode}
               disabled={!settings.dialMode.enabled}
               mono
               ltr
             />
           </div>
-        </div>
-      </Card>
+        </Card>
+      </div>
 
-      {/* Noise */}
-      <Card title={t('dpiNoiseCard')} icon={<RadioTower class="h-5 w-5" />}>
-        <div class="space-y-5">
-          <ToggleSwitch
-            checked={settings.noise.enabled}
-            onChange={(enabled) => updateNoise({ enabled })}
-            label={t('dpiNoiseEnable')}
-            description={t('dpiNoiseDesc')}
-          />
-
-          <div class="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            <SelectInput
-              label={t('dpiNoiseType')}
-              value={settings.noise.type}
-              onChange={(type) => updateNoise({ type: type as NoiseType })}
-              disabled={!settings.noise.enabled}
-              options={[
-                { value: 'rand', label: 'rand (Random Bytes)' },
-                { value: 'base64', label: 'base64' },
-                { value: 'str', label: 'str (ASCII String)' },
-              ]}
+      {/* Row 2: Noise (8 cols) + Mux (4 cols) */}
+      <div class="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <Card
+          id="dpi-noise"
+          className="lg:col-span-8"
+          title={t('dpiNoiseCard')}
+          elementSymbol="No"
+          elementNumber="102"
+        >
+          <div class="space-y-4">
+            <ToggleSwitch
+              checked={settings.noise.enabled}
+              onChange={(enabled) => updateNoise({ enabled })}
+              label={t('dpiNoiseEnable')}
+              tooltip={t('dpiNoiseDesc')}
             />
 
-            <TextInput
-              label={t('dpiNoisePacket')}
-              value={settings.noise.packet}
-              onChange={(packet) => updateNoise({ packet })}
-              placeholder="10-20"
-              disabled={!settings.noise.enabled}
-              mono
-              ltr
-            />
+            <div class="grid gap-4 sm:grid-cols-2">
+              <SelectInput
+                label={t('dpiNoiseType')}
+                value={settings.noise.type}
+                onChange={(type) => updateNoise({ type: type as NoiseType })}
+                disabled={!settings.noise.enabled}
+                options={[
+                  { value: 'rand', label: 'rand (Random Bytes)' },
+                  { value: 'base64', label: 'base64' },
+                  { value: 'str', label: 'str (ASCII String)' },
+                ]}
+              />
 
-            <TextInput
-              label={t('dpiNoiseDelay')}
-              value={settings.noise.delay}
-              onChange={(delay) => updateNoise({ delay })}
-              placeholder="10-16"
-              disabled={!settings.noise.enabled}
-              mono
-              ltr
-            />
+              <TextInput
+                label={t('dpiNoisePacket')}
+                value={settings.noise.packet}
+                onChange={(packet) => updateNoise({ packet })}
+                placeholder="10-20"
+                disabled={!settings.noise.enabled}
+                mono
+                ltr
+              />
 
-            <SelectInput
-              label={t('dpiNoiseApplyTo')}
-              value={settings.noise.applyTo}
-              onChange={(applyTo) => updateNoise({ applyTo: applyTo as NoiseApplyTo })}
-              disabled={!settings.noise.enabled}
-              options={[
-                { value: 'ip', label: 'ip (IPv4 + IPv6)' },
-                { value: 'ipv4', label: 'ipv4' },
-                { value: 'ipv6', label: 'ipv6' },
-              ]}
-            />
+              <TextInput
+                label={t('dpiNoiseDelay')}
+                value={settings.noise.delay}
+                onChange={(delay) => updateNoise({ delay })}
+                placeholder="10-16"
+                disabled={!settings.noise.enabled}
+                mono
+                ltr
+              />
+
+              <SelectInput
+                label={t('dpiNoiseApplyTo')}
+                value={settings.noise.applyTo}
+                onChange={(applyTo) => updateNoise({ applyTo: applyTo as NoiseApplyTo })}
+                disabled={!settings.noise.enabled}
+                options={[
+                  { value: 'ip', label: 'ip (IPv4 + IPv6)' },
+                  { value: 'ipv4', label: 'ipv4' },
+                  { value: 'ipv6', label: 'ipv6' },
+                ]}
+              />
+            </div>
           </div>
-        </div>
-      </Card>
+        </Card>
 
-      {/* Mux */}
-      <Card title={t('dpiMuxCard')} icon={<Layers class="h-5 w-5" />}>
-        <div class="space-y-5">
-          <ToggleSwitch
-            checked={settings.mux.enabled}
-            onChange={(enabled) => updateMux({ enabled })}
-            label={t('dpiMuxEnable')}
-            description={t('dpiMuxDesc')}
-          />
+        <Card
+          id="dpi-mux"
+          className="lg:col-span-4"
+          title={t('dpiMuxCard')}
+          elementSymbol="Mo"
+          elementNumber="42"
+        >
+          <div class="space-y-4">
+            <ToggleSwitch
+              checked={settings.mux.enabled}
+              onChange={(enabled) => updateMux({ enabled })}
+              label={t('dpiMuxEnable')}
+              tooltip={t('dpiMuxDesc')}
+            />
 
-          <div class="max-w-xs">
             <NumberInput
               label={t('dpiMuxConcurrency')}
               value={settings.mux.concurrency}
               onChange={(concurrency) => updateMux({ concurrency })}
               min={1}
               max={128}
-              hint={t('dpiMuxConcurrencyHint')}
+              tooltip={t('dpiMuxConcurrencyHint')}
               disabled={!settings.mux.enabled}
             />
           </div>
-        </div>
-      </Card>
+        </Card>
+      </div>
 
-      {/* TLS Fingerprint & Cipher Suites (Anti-DPI) */}
-      <Card
-        title={t('dpiTlsCard')}
-        description={t('dpiTlsCardDesc')}
-        icon={<Fingerprint class="h-5 w-5" />}
-      >
-        <div class="min-w-0 space-y-5">
-          <div class="max-w-md">
+      {/* Row 3: TLS Fingerprint & Cipher Suites (6 cols) + Xray finalMask (6 cols) */}
+      <div class="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <Card
+          id="dpi-tls"
+          className="lg:col-span-6"
+          title={t('dpiTlsCard')}
+          tooltip={t('dpiTlsCardDesc')}
+          elementSymbol="Cs"
+          elementNumber="55"
+        >
+          <div class="min-w-0 space-y-4">
             <SelectInput
               label={t('dpiTlsFingerprint')}
               value={settings.antiDpiTls.fingerprint}
               onChange={(fingerprint) =>
                 updateAntiDpiTls({ fingerprint: fingerprint as AntiDpiFingerprintType })
               }
-              hint={t('dpiTlsFingerprintHint')}
+              tooltip={t('dpiTlsFingerprintHint')}
               error={errors.antiDpiFingerprint}
               options={[
                 {
@@ -408,173 +445,177 @@ export function AntiDpiPage({ settings, errors, onChange }: AntiDpiPageProps) {
                 ...FINGERPRINTS.map((fp) => ({ value: fp, label: fp })),
               ]}
             />
-          </div>
 
-          <ToggleSwitch
-            checked={settings.antiDpiTls.cipherSuitesEnabled}
-            onChange={handleCipherSuitesToggle}
-            label={t('dpiCipherSuitesEnable')}
-            description={t('dpiCipherSuitesDesc')}
-          />
-
-          <div class="min-w-0 space-y-2">
-            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-              {t('dpiCipherSuitesPresets')}
-            </label>
-            <div class="flex flex-wrap gap-1.5" dir="ltr">
-              {NORMALIZED_CIPHER_PRESETS.map((preset) => {
-                const isActive =
-                  normalizedCurrentCipherSuites.length > 0 &&
-                  normalizedCurrentCipherSuites === preset.normalized;
-                const disabled = !settings.antiDpiTls.cipherSuitesEnabled;
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    disabled={disabled}
-                    onClick={() => updateAntiDpiTls({ cipherSuites: preset.value })}
-                    class={presetButtonClass(isActive, disabled)}
-                  >
-                    {preset.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div class="space-y-1.5">
-            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-              {t('dpiCipherSuitesLabel')}
-            </label>
-            <textarea
-              rows={4}
-              dir="ltr"
-              value={settings.antiDpiTls.cipherSuites}
-              disabled={!settings.antiDpiTls.cipherSuitesEnabled}
-              placeholder={t('dpiCipherSuitesPlaceholder')}
-              onInput={(e) =>
-                updateAntiDpiTls({ cipherSuites: (e.currentTarget as HTMLTextAreaElement).value })
-              }
-              class={`input-field break-all font-mono text-xs leading-relaxed ${
-                errors.antiDpiCipherSuites
-                  ? 'border-rose-500 focus:border-rose-500 focus:ring-rose-500/20'
-                  : ''
-              }`}
+            <ToggleSwitch
+              checked={settings.antiDpiTls.cipherSuitesEnabled}
+              onChange={handleCipherSuitesToggle}
+              label={t('dpiCipherSuitesEnable')}
+              tooltip={t('dpiCipherSuitesDesc')}
             />
-            {errors.antiDpiCipherSuites && (
-              <p class="text-xs font-medium text-rose-500">{errors.antiDpiCipherSuites}</p>
-            )}
-            {!errors.antiDpiCipherSuites && (
-              <p class="text-xs text-slate-500 dark:text-slate-400">{t('dpiCipherSuitesHint')}</p>
-            )}
-          </div>
-        </div>
-      </Card>
 
-      {/* Xray finalMask */}
-      <Card
-        title={t('dpiFinalMaskCard')}
-        description={t('dpiFinalMaskCardDesc')}
-        icon={<Braces class="h-5 w-5" />}
-      >
-        <div class="min-w-0 space-y-5">
-          <ToggleSwitch
-            checked={settings.finalMask.enabled}
-            onChange={(enabled) => updateFinalMask({ enabled })}
-            label={t('dpiFinalMaskEnable')}
-            description={t('dpiFinalMaskDesc')}
-          />
-
-          {settings.finalMask.enabled && settings.fragment.enabled && (
-            <div class="flex items-start gap-3.5 rounded-2xl border border-amber-500/35 bg-amber-50/90 p-4 text-amber-950 shadow-sm dark:bg-amber-950/40 dark:text-amber-200">
-              <AlertTriangle class="mt-0.5 h-5 w-5 shrink-0 text-amber-500" />
-              <div class="space-y-1">
-                <h3 class="text-sm font-bold">{t('dpiFinalMaskOverrideTitle')}</h3>
-                <p class="text-xs leading-relaxed opacity-90">{t('dpiFinalMaskOverrideBody')}</p>
+            <div class="min-w-0 space-y-1.5">
+              <label class="block text-xs font-semibold text-lab-700 dark:text-lab-200">
+                {t('dpiCipherSuitesPresets')}
+              </label>
+              <div class="flex flex-wrap gap-1.5" dir="ltr">
+                {NORMALIZED_CIPHER_PRESETS.map((preset) => {
+                  const isActive =
+                    normalizedCurrentCipherSuites.length > 0 &&
+                    normalizedCurrentCipherSuites === preset.normalized;
+                  const disabled = !settings.antiDpiTls.cipherSuitesEnabled;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => updateAntiDpiTls({ cipherSuites: preset.value })}
+                      class={presetButtonClass(isActive, disabled)}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
-          )}
 
-          <div class="min-w-0 space-y-2">
-            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-              {t('dpiFinalMaskPresets')}
-            </label>
-            <div class="flex flex-wrap gap-1.5" dir="ltr">
-              {CANONICAL_FINAL_MASK_PRESETS.map((preset) => {
-                const isActive =
-                  canonicalCurrentFinalMask !== null &&
-                  preset.canonical !== null &&
-                  canonicalCurrentFinalMask === preset.canonical;
-                const disabled = !settings.finalMask.enabled;
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    disabled={disabled}
-                    onClick={() => updateFinalMask({ rawJson: preset.value })}
-                    class={presetButtonClass(isActive, disabled)}
-                  >
-                    {preset.label}
-                  </button>
-                );
-              })}
+            <div class="space-y-1.5">
+              <span class="inline-flex items-center gap-1.5">
+                <label class="block text-xs font-semibold text-lab-700 dark:text-lab-200">
+                  {t('dpiCipherSuitesLabel')}
+                </label>
+                <InfoTooltip content={t('dpiCipherSuitesHint')} />
+              </span>
+              <textarea
+                rows={4}
+                dir="ltr"
+                value={settings.antiDpiTls.cipherSuites}
+                disabled={!settings.antiDpiTls.cipherSuitesEnabled}
+                placeholder={t('dpiCipherSuitesPlaceholder')}
+                onInput={(e) =>
+                  updateAntiDpiTls({ cipherSuites: (e.currentTarget as HTMLTextAreaElement).value })
+                }
+                class={`input-field break-all font-mono text-xs leading-relaxed ${
+                  errors.antiDpiCipherSuites
+                    ? 'border-rose-500 focus:border-rose-500 focus:shadow-[inset_0_-2px_0_0_#f43f5e]'
+                    : ''
+                }`}
+              />
+              {errors.antiDpiCipherSuites && (
+                <p class="text-xs font-medium text-rose-500">{errors.antiDpiCipherSuites}</p>
+              )}
             </div>
           </div>
+        </Card>
 
-          <div class="space-y-1.5">
-            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-              {t('dpiFinalMaskJsonLabel')}
-            </label>
-            <textarea
-              rows={7}
-              dir="ltr"
-              value={settings.finalMask.rawJson}
-              disabled={!settings.finalMask.enabled}
-              placeholder='{"tcp": []}'
-              onInput={(e) =>
-                updateFinalMask({ rawJson: (e.currentTarget as HTMLTextAreaElement).value })
-              }
-              class={`input-field font-mono text-xs leading-relaxed ${
-                errors.finalMaskJson
-                  ? 'border-rose-500 focus:border-rose-500 focus:ring-rose-500/20'
-                  : ''
-              }`}
+        <Card
+          id="dpi-finalmask"
+          className="lg:col-span-6"
+          title={t('dpiFinalMaskCard')}
+          tooltip={t('dpiFinalMaskCardDesc')}
+          elementSymbol="Fm"
+          elementNumber="100"
+          elementTone="hazmat"
+        >
+          <div class="min-w-0 space-y-4">
+            <ToggleSwitch
+              checked={settings.finalMask.enabled}
+              onChange={(enabled) => updateFinalMask({ enabled })}
+              label={t('dpiFinalMaskEnable')}
+              tooltip={t('dpiFinalMaskDesc')}
             />
-            {errors.finalMaskJson && (
-              <p class="text-xs font-medium text-rose-500">{errors.finalMaskJson}</p>
-            )}
-            {!errors.finalMaskJson && (
-              <p class="text-xs text-slate-500 dark:text-slate-400">{t('dpiFinalMaskJsonHint')}</p>
-            )}
-          </div>
-        </div>
-      </Card>
 
-      {/* Psiphon Chain (PattNG) */}
+            {settings.finalMask.enabled && settings.fragment.enabled && (
+              <div class="flex items-center justify-between gap-3 rounded-md border border-hazmat-500/45 bg-hazmat-50/90 px-3.5 py-2.5 text-hazmat-950 shadow-sm dark:bg-hazmat-950/40 dark:text-hazmat-200">
+                <div class="flex items-center gap-2">
+                  <AlertTriangle class="h-4 w-4 shrink-0 text-hazmat-500" />
+                  <h3 class="text-xs font-bold">{t('dpiFinalMaskOverrideTitle')}</h3>
+                </div>
+                <InfoTooltip content={t('dpiFinalMaskOverrideBody')} tone="warning" />
+              </div>
+            )}
+
+            <div class="min-w-0 space-y-1.5">
+              <label class="block text-xs font-semibold text-lab-700 dark:text-lab-200">
+                {t('dpiFinalMaskPresets')}
+              </label>
+              <div class="flex flex-wrap gap-1.5" dir="ltr">
+                {CANONICAL_FINAL_MASK_PRESETS.map((preset) => {
+                  const isActive =
+                    canonicalCurrentFinalMask !== null &&
+                    preset.canonical !== null &&
+                    canonicalCurrentFinalMask === preset.canonical;
+                  const disabled = !settings.finalMask.enabled;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => updateFinalMask({ rawJson: preset.value })}
+                      class={presetButtonClass(isActive, disabled)}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div class="space-y-1.5">
+              <span class="inline-flex items-center gap-1.5">
+                <label class="block text-xs font-semibold text-lab-700 dark:text-lab-200">
+                  {t('dpiFinalMaskJsonLabel')}
+                </label>
+                <InfoTooltip content={t('dpiFinalMaskJsonHint')} />
+              </span>
+              <textarea
+                rows={6}
+                dir="ltr"
+                value={settings.finalMask.rawJson}
+                disabled={!settings.finalMask.enabled}
+                placeholder='{"tcp": []}'
+                onInput={(e) =>
+                  updateFinalMask({ rawJson: (e.currentTarget as HTMLTextAreaElement).value })
+                }
+                class={`input-field font-mono text-xs leading-relaxed ${
+                  errors.finalMaskJson
+                    ? 'border-rose-500 focus:border-rose-500 focus:shadow-[inset_0_-2px_0_0_#f43f5e]'
+                    : ''
+                }`}
+              />
+              {errors.finalMaskJson && (
+                <p class="text-xs font-medium text-rose-500">{errors.finalMaskJson}</p>
+              )}
+            </div>
+          </div>
+        </Card>
+      </div>
+
+      {/* Row 4: Psiphon Chain (PattNG) */}
       <Card
+        id="dpi-psiphon"
         title={t('dpiPsiphonCard')}
-        description={t('dpiPsiphonCardDesc')}
-        icon={<Globe class="h-5 w-5" />}
+        tooltip={t('dpiPsiphonCardDesc')}
+        elementSymbol="P"
+        elementNumber="15"
+        elementTone="crystal"
       >
         <div class="min-w-0 space-y-5">
-          <div class="flex items-start gap-3.5 rounded-2xl border border-brand-500/30 bg-brand-50/80 p-4 text-slate-800 shadow-sm dark:bg-brand-950/35 dark:text-slate-200">
-            <Info class="mt-0.5 h-5 w-5 shrink-0 text-brand-600 dark:text-brand-400" />
-            <div class="space-y-1">
-              <h3 class="text-sm font-bold text-slate-900 dark:text-white">
-                {t('dpiPsiphonInfoTitle')}
-              </h3>
-              <p class="text-xs leading-relaxed opacity-90">{t('dpiPsiphonInfoBody')}</p>
+          <div class="flex items-center justify-between gap-3 rounded-md border border-crystal-500/35 bg-crystal-50/80 px-3.5 py-2.5 text-lab-900 dark:bg-crystal-950/35 dark:text-crystal-100">
+            <div class="flex items-center gap-2">
+              <Info class="h-4 w-4 shrink-0 text-crystal-600 dark:text-crystal-400" />
+              <h3 class="text-xs font-bold sm:text-sm">{t('dpiPsiphonInfoTitle')}</h3>
             </div>
+            <InfoTooltip content={t('dpiPsiphonInfoBody')} />
           </div>
 
-          <div class="grid gap-5 md:grid-cols-2">
+          <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             <SelectInput
               label={t('dpiPsiphonChainDirection')}
               value={settings.psiphon.chainDirection}
               onChange={(chainDirection) =>
                 updatePsiphon({ chainDirection: chainDirection as PsiphonChainDirection })
               }
-              hint={t('dpiPsiphonChainDirectionHint')}
+              tooltip={t('dpiPsiphonChainDirectionHint')}
               error={errors.psiphonChainDirection}
               options={[
                 { value: 'worker-to-psiphon', label: t('dpiPsiphonDirWorkerToPsiphon') },
@@ -586,12 +627,25 @@ export function AntiDpiPage({ settings, errors, onChange }: AntiDpiPageProps) {
               label={t('dpiPsiphonMode')}
               value={settings.psiphon.mode}
               onChange={(mode) => updatePsiphon({ mode: mode as PsiphonMode })}
-              hint={t('dpiPsiphonModeHint')}
+              tooltip={t('dpiPsiphonModeHint')}
               error={errors.psiphonMode}
               options={[
                 { value: 'auto', label: t('dpiPsiphonModeAuto') },
                 { value: 'cdn', label: t('dpiPsiphonModeCdn') },
                 { value: 'direct', label: t('dpiPsiphonModeDirect') },
+              ]}
+            />
+
+            <SelectInput
+              label={t('dpiPsiphonTactics')}
+              value={settings.psiphon.tactics}
+              onChange={(tactics) => updatePsiphon({ tactics: tactics as PsiphonTactics })}
+              tooltip={t('dpiPsiphonTacticsHint')}
+              error={errors.psiphonTactics}
+              options={[
+                { value: 'auto', label: t('dpiPsiphonTacticsAuto') },
+                { value: 'off', label: t('dpiPsiphonTacticsOff') },
+                { value: 'on', label: t('dpiPsiphonTacticsOn') },
               ]}
             />
 
@@ -603,7 +657,7 @@ export function AntiDpiPage({ settings, errors, onChange }: AntiDpiPageProps) {
                   updatePsiphon({ region: value });
                 }
               }}
-              hint={t('dpiPsiphonRegionPresetHint')}
+              tooltip={t('dpiPsiphonRegionPresetHint')}
               options={psiphonRegionOptions}
             />
 
@@ -612,86 +666,81 @@ export function AntiDpiPage({ settings, errors, onChange }: AntiDpiPageProps) {
               value={settings.psiphon.region}
               onChange={(region) => updatePsiphon({ region: region.toUpperCase() })}
               placeholder={t('dpiPsiphonRegionPlaceholder')}
-              hint={t('dpiPsiphonRegionHint')}
+              tooltip={t('dpiPsiphonRegionHint')}
               error={errors.psiphonRegion}
               mono
               ltr
             />
 
-            <SelectInput
-              label={t('dpiPsiphonTactics')}
-              value={settings.psiphon.tactics}
-              onChange={(tactics) => updatePsiphon({ tactics: tactics as PsiphonTactics })}
-              hint={t('dpiPsiphonTacticsHint')}
-              error={errors.psiphonTactics}
-              options={[
-                { value: 'auto', label: t('dpiPsiphonTacticsAuto') },
-                { value: 'off', label: t('dpiPsiphonTacticsOff') },
-                { value: 'on', label: t('dpiPsiphonTacticsOn') },
-              ]}
-            />
-          </div>
-
-          <div class="min-w-0 space-y-2">
-            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-              {t('dpiPsiphonCdnSets')}
-            </label>
-            <div class="flex flex-wrap gap-1.5" dir="ltr">
-              {PSIPHON_CDN_SETS.map((cdnSet) => {
-                const isActive = settings.psiphon.cdnSets.includes(cdnSet.id);
-                return (
-                  <button
-                    key={cdnSet.id}
-                    type="button"
-                    disabled={isPsiphonDirect}
-                    onClick={() => togglePsiphonCdnSet(cdnSet.id)}
-                    class={presetButtonClass(isActive, isPsiphonDirect)}
-                  >
-                    {cdnSet.label}
-                  </button>
-                );
-              })}
+            <div class="flex items-end">
+              <div class="w-full">
+                <ToggleSwitch
+                  checked={settings.psiphon.useBundledList}
+                  onChange={(useBundledList) => updatePsiphon({ useBundledList })}
+                  label={t('dpiPsiphonBundledList')}
+                  tooltip={t('dpiPsiphonBundledListDesc')}
+                />
+              </div>
             </div>
-            {errors.psiphonCdnSets && (
-              <p class="text-xs font-medium text-rose-500">{errors.psiphonCdnSets}</p>
-            )}
-            {!errors.psiphonCdnSets && (
-              <p class="text-xs text-slate-500 dark:text-slate-400">{t('dpiPsiphonCdnSetsHint')}</p>
-            )}
           </div>
 
-          <div class="grid gap-5 md:grid-cols-2">
-            <TextInput
-              label={t('dpiPsiphonCdnIps')}
-              value={settings.psiphon.cdnIps}
-              onChange={(cdnIps) => updatePsiphon({ cdnIps })}
-              placeholder={t('dpiPsiphonCdnIpsPlaceholder')}
-              hint={t('dpiPsiphonCdnIpsHint')}
-              error={errors.psiphonCdnIps}
-              disabled={isPsiphonDirect}
-              mono
-              ltr
-            />
+          <div class="grid gap-4 border-t border-lab-200/80 pt-4 dark:border-lab-800 lg:grid-cols-12">
+            <div class="min-w-0 space-y-2 lg:col-span-4">
+              <span class="inline-flex items-center gap-1.5">
+                <label class="block text-xs font-semibold text-lab-700 dark:text-lab-200">
+                  {t('dpiPsiphonCdnSets')}
+                </label>
+                <InfoTooltip content={t('dpiPsiphonCdnSetsHint')} />
+              </span>
+              <div class="flex flex-wrap gap-1.5" dir="ltr">
+                {PSIPHON_CDN_SETS.map((cdnSet) => {
+                  const isActive = settings.psiphon.cdnSets.includes(cdnSet.id);
+                  return (
+                    <button
+                      key={cdnSet.id}
+                      type="button"
+                      disabled={isPsiphonDirect}
+                      onClick={() => togglePsiphonCdnSet(cdnSet.id)}
+                      class={presetButtonClass(isActive, isPsiphonDirect)}
+                    >
+                      {cdnSet.label}
+                    </button>
+                  );
+                })}
+              </div>
+              {errors.psiphonCdnSets && (
+                <p class="text-xs font-medium text-rose-500">{errors.psiphonCdnSets}</p>
+              )}
+            </div>
 
-            <TextInput
-              label={t('dpiPsiphonCdnSni')}
-              value={settings.psiphon.cdnSni}
-              onChange={(cdnSni) => updatePsiphon({ cdnSni })}
-              placeholder={t('dpiPsiphonCdnSniPlaceholder')}
-              hint={t('dpiPsiphonCdnSniHint')}
-              error={errors.psiphonCdnSni}
-              disabled={isPsiphonCdnSniDisabled}
-              mono
-              ltr
-            />
+            <div class="lg:col-span-4">
+              <TextInput
+                label={t('dpiPsiphonCdnIps')}
+                value={settings.psiphon.cdnIps}
+                onChange={(cdnIps) => updatePsiphon({ cdnIps })}
+                placeholder={t('dpiPsiphonCdnIpsPlaceholder')}
+                tooltip={t('dpiPsiphonCdnIpsHint')}
+                error={errors.psiphonCdnIps}
+                disabled={isPsiphonDirect}
+                mono
+                ltr
+              />
+            </div>
+
+            <div class="lg:col-span-4">
+              <TextInput
+                label={t('dpiPsiphonCdnSni')}
+                value={settings.psiphon.cdnSni}
+                onChange={(cdnSni) => updatePsiphon({ cdnSni })}
+                placeholder={t('dpiPsiphonCdnSniPlaceholder')}
+                tooltip={t('dpiPsiphonCdnSniHint')}
+                error={errors.psiphonCdnSni}
+                disabled={isPsiphonCdnSniDisabled}
+                mono
+                ltr
+              />
+            </div>
           </div>
-
-          <ToggleSwitch
-            checked={settings.psiphon.useBundledList}
-            onChange={(useBundledList) => updatePsiphon({ useBundledList })}
-            label={t('dpiPsiphonBundledList')}
-            description={t('dpiPsiphonBundledListDesc')}
-          />
         </div>
       </Card>
     </div>

@@ -187,18 +187,18 @@ function PanelAppShell() {
 
   if (loading) {
     return (
-      <div class="flex min-h-screen flex-col items-center justify-center gap-3 px-4">
+      <div class="flex min-h-screen flex-col items-center justify-center gap-3 px-4 animate-lab-enter">
         <Loader2 class="h-9 w-9 animate-spin text-brand-500" />
-        <p class="text-sm font-medium text-slate-500 dark:text-slate-400">{t('loading')}</p>
+        <p class="text-sm font-medium text-lab-500 dark:text-lab-400">{t('loading')}</p>
       </div>
     );
   }
 
   if (bootError || !status) {
     return (
-      <div class="flex min-h-screen flex-col items-center justify-center px-4 text-center">
+      <div class="flex min-h-screen flex-col items-center justify-center px-4 text-center animate-lab-enter">
         <div class="glass-card max-w-md space-y-4 p-6">
-          <h1 class="text-lg font-bold text-slate-900 dark:text-white">{t('appName')}</h1>
+          <h1 class="text-lg font-bold text-lab-950 dark:text-lab-50">{t('appName')}</h1>
           <p class="text-sm text-rose-500">{bootError || t('errorGeneric')}</p>
           <button type="button" onClick={() => void bootstrap()} class="btn-primary">
             <RefreshCw class="h-4 w-4" />
